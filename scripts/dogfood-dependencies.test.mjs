@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
-import { siblingRepositories, checkNpmCurrency, checkComposerCurrency, checkComposerAliasCurrency, candidatePins, npmSiblingRef, NPM_SIBLINGS, PORT_SIBLINGS, portSiblingRef, portPins } from './dogfood-dependencies.mjs';
+import { inventory, assertInventoryComplete, siblingRepositories, checkNpmCurrency, checkComposerCurrency, checkComposerAliasCurrency, candidatePins, npmSiblingRef, NPM_SIBLINGS, PORT_SIBLINGS, portSiblingRef, portPins } from './dogfood-dependencies.mjs';
 
 test('every manifest path is a checkout, including ACP and future satellites', () => {
     const manifest = JSON.parse(readFileSync(new URL('../composer.json', import.meta.url), 'utf8'));
@@ -160,4 +163,31 @@ test('an npm sibling is checked out at its candidate pin, else main; nothing els
     assert.equal(npmSiblingRef('prism-acp-ts', {}), 'main');
     assert.equal(npmSiblingRef('prism-acp-ts', { 'prism-acp-ts': { branch: 'feat/x', sha } }), sha);
     assert.throws(() => npmSiblingRef('prism-acp', {}), /not an npm sibling/);
+});
+
+test('the evidence record names a missing sibling instead of crashing, and then fails closed', () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'dogfood-inventory-'));
+    try {
+        const repo = dir => {
+            mkdirSync(dir, { recursive: true });
+            execFileSync('git', ['init', '-q'], { cwd: dir });
+            execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.invalid', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: dir });
+        };
+        const lab = join(workspace, 'prism-labs');
+        repo(lab);
+        writeFileSync(join(lab, 'composer.lock'), '{}');
+        writeFileSync(join(lab, 'package-lock.json'), '{}');
+        repo(join(workspace, 'prism-present'));
+
+        // An earlier step failed before --checkout, so prism-absent was never cloned: record what exists.
+        const evidence = inventory(lab, ['prism-present', 'prism-absent']);
+        const [present, absent] = evidence.siblings;
+        assert.equal(present.checked_out, true);
+        assert.match(present.sha, /^[0-9a-f]{40}$/);
+        assert.deepEqual(absent, { path: '../prism-absent', checked_out: false });
+        assert.throws(() => assertInventoryComplete(evidence), /prism-absent/);
+        assert.doesNotThrow(() => assertInventoryComplete(inventory(lab, ['prism-present'])));
+    } finally {
+        rmSync(workspace, { recursive: true, force: true });
+    }
 });
