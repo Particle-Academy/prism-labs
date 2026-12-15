@@ -1,7 +1,9 @@
 # Dogfood evidence and keeping the Lab current
 
 The Lab's CI checks application behavior without provider keys or billable
-calls. Live provider runs remain local and require the operator to submit them.
+calls. Live provider runs of the application remain local and require the
+operator to submit them. Two workflows outside the application do call providers:
+the owner-approved `harness-bench.yml`, and `prism-ts-providers.yml` below.
 Neither a green build nor agents agreeing establishes alignment or safety.
 
 ## What runs
@@ -239,6 +241,40 @@ A candidate draft PR can pin any sibling, Composer or npm, in
 `{ "<sibling>": { "branch": "<branch>", "sha": "<40-hex commit>" } }`. The clone
 must be at exactly that commit, or the checkout fails. A pin that names an
 unknown sibling or is malformed also fails. The file does not exist on `main`.
+
+### prism-ts against the real providers
+
+`prism-ts-providers.yml` proves a `@particle-academy/prism` (prism-ts) release
+candidate before it is published. To pin one, a draft candidate PR adds
+`dogfood-candidate-pins.json` with
+`{ "prism-ts": { "branch": "<branch>", "sha": "<40-hex commit>" } }`; the commit
+must be that branch's tip. Without a pin, and on every dispatch, it builds
+prism-ts `main`.
+
+`pack` checks the candidate against the org dependency policy, then runs
+`npm ci`, `npm run build` and `npm pack` (`dogfood-dependencies.mjs --pack-port
+prism-ts`). The tarball is the thing under test: `loopback` and `live` each
+install that file into a throwaway consumer project (`--install-port prism-ts`)
+and run `tests/prism-ts-providers/scenario.mjs`, which uses the package's public
+exports only. For Anthropic (`claude-haiku-5-5`) and OpenAI Responses
+(`gpt-6-luna`), over text and over stream, the model must call a local `add`
+tool. The call is answered, the history is persisted with `toObject()` and
+`messageFromObject()` keeping `additionalContent`, and the history is replayed
+in a new request. That request must return HTTP 200 and the sum. The text cases
+store the provider content without its tool calls, as the package stores a
+turn's replay state (G-416). The OpenAI stream case is a call with no result id
+(G-432). First, a control per provider sends a tool result with no call, which
+the provider must refuse with a 400.
+
+`loopback` runs against `tests/prism-ts-providers/fake-providers.mjs`, which
+refuses an unpaired call or result the way the providers do; it needs no key and
+no network. `live` runs against `api.anthropic.com` and `api.openai.com` with the
+`ANTHROPIC_API_KEY_BENCH` and `OPENAI_API_KEY_BENCH` repository secrets, which
+are set only on the step that runs the scenario. It fails if either secret is
+missing. A pull request from a fork gets no keys and does not run it. A later
+step refuses to upload output that contains a key. It runs on a pull request
+that changes the lane or its pins, and on dispatch from `main`. `prism-ts
+providers` passes only when the candidate packed and both lanes passed.
 
 ### PHP ACP source and release coverage
 

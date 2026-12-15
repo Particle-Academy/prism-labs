@@ -1,7 +1,8 @@
 name: Harness bench (paid, owner-approved)
 
-# G-393 calibration. This is the ONLY workflow in this repository that spends
-# provider money, and the guards are the point of it:
+# G-393 calibration. One of two workflows in this repository that spend provider
+# money (the other is prism-ts-providers.yml, a few cents a run), and the
+# guards are the point of it:
 #
 # - workflow_dispatch only, on main only.
 # - `plan` refuses unless evals/approvals/<ftq_id>.json on main matches the
