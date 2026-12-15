@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
-import { inventory, assertInventoryComplete, siblingRepositories, checkNpmCurrency, checkComposerCurrency, checkComposerAliasCurrency, candidatePins, npmSiblingRef, NPM_SIBLINGS, PORT_SIBLINGS, portSiblingRef, portPins } from './dogfood-dependencies.mjs';
+import { inventory, assertInventoryComplete, siblingRepositories, checkNpmCurrency, checkComposerCurrency, checkComposerAliasCurrency, candidatePins, npmSiblingRef, NPM_SIBLINGS, PORT_SIBLINGS, PORTS, portSiblingRef, portPins } from './dogfood-dependencies.mjs';
 
 test('every manifest path is a checkout, including ACP and future satellites', () => {
     const manifest = JSON.parse(readFileSync(new URL('../composer.json', import.meta.url), 'utf8'));
@@ -144,7 +144,7 @@ test('candidate pins name a known sibling, a plain branch and a full commit, or 
 });
 
 test('the harness ports are pinnable siblings, and a pin for one is held to the same rules', () => {
-    assert.deepEqual([...PORT_SIBLINGS], ['prism-harness-ts', 'prism-harness-py']);
+    assert.deepEqual([...PORT_SIBLINGS], ['prism-harness-ts', 'prism-harness-py', 'prism-ts']);
     const known = ['prism', ...NPM_SIBLINGS, ...PORT_SIBLINGS];
     const sha = 'b'.repeat(40);
     assert.ok(candidatePins({ 'prism-harness-ts': { branch: 'release/0.11.x', sha }, 'prism-harness-py': { branch: 'release/0.5.x', sha } }, known));
@@ -152,10 +152,29 @@ test('the harness ports are pinnable siblings, and a pin for one is held to the 
     assert.throws(() => candidatePins({ 'prism-harness-ts': { branch: 'release/0.11.x', sha } }, ['prism', ...NPM_SIBLINGS]));
     assert.equal(portSiblingRef('prism-harness-py', {}), 'main');
     assert.equal(portSiblingRef('prism-harness-ts', { 'prism-harness-ts': { branch: 'release/0.11.x', sha } }), sha);
-    assert.throws(() => portSiblingRef('prism-acp-ts', {}), /not a harness port sibling/);
+    assert.throws(() => portSiblingRef('prism-acp-ts', {}), /not a packed port sibling/);
     const pins = { 'prism-harness-ts': { branch: 'release/0.11.x', sha } };
     assert.deepEqual(portPins(pins, 'pull_request'), pins);
     for (const event of ['push', 'workflow_dispatch', 'schedule', 'pull_request_target', undefined]) assert.deepEqual(portPins(pins, event), {});
+});
+
+test('prism-ts is a packed port: pinnable at a commit, packed as a tarball, and given its own provider scenario', () => {
+    const sha = 'c'.repeat(40);
+    const known = ['prism', ...NPM_SIBLINGS, ...PORT_SIBLINGS];
+    // The pin a draft candidate PR writes for a prism-ts release candidate.
+    const pins = candidatePins({ 'prism-ts': { branch: 'chore/version-0.12.1', sha } }, known);
+    assert.equal(portSiblingRef('prism-ts', portPins(pins, 'pull_request')), sha);
+    assert.equal(portSiblingRef('prism-ts', portPins(pins, 'workflow_dispatch')), 'main');
+    assert.throws(() => candidatePins({ 'prism-ts': { branch: 'main', sha: 'c'.repeat(12) } }, known), /Malformed pin/);
+    // Every packed port names how it is packed and the scenario files a consumer project gets; nothing else.
+    assert.deepEqual(Object.keys(PORTS).sort(), [...PORT_SIBLINGS].sort());
+    assert.deepEqual(PORTS['prism-ts'], { kind: 'npm', package: '@particle-academy/prism', scenario: ['tests/prism-ts-providers/scenario.mjs', 'tests/prism-ts-providers/fake-providers.mjs'] });
+    assert.equal(PORTS['prism-harness-ts'].kind, 'npm');
+    assert.equal(PORTS['prism-harness-py'].kind, 'python');
+    for (const port of Object.values(PORTS)) {
+        assert.ok(Object.isFrozen(port) && Object.isFrozen(port.scenario));
+        for (const file of port.scenario) assert.match(file, /^tests\/[a-z-]+(?:\/[a-z]+)?\/[a-z-]+\.(?:mjs|py)$/);
+    }
 });
 
 test('an npm sibling is checked out at its candidate pin, else main; nothing else resolves', () => {
