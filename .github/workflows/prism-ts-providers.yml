@@ -11,8 +11,8 @@ name: prism-ts providers
 # - `loopback` runs the scenario against a loopback fake that refuses an unpaired tool call or result the way the
 #   providers do. No secret, no network.
 # - `live` runs the same scenario against api.anthropic.com and api.openai.com: a forced `add` tool call, its result,
-#   the history persisted and read back, then replayed in a new request that must return 200 and the sum. Six
-#   requests per provider at most, small models, output capped; a run costs cents. The provider keys are set ONLY on
+#   the history persisted and read back, then replayed in a new request that must return 200 and the sum. Five
+#   requests per provider at most (one control, two cases of two), small models, output capped; a run costs cents. The provider keys are set ONLY on
 #   the step that runs the scenario, a later step fails the job if either key appears in what it uploads, and a pull
 #   request from a fork gets no keys and does not run it.
 #
