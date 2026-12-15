@@ -36,12 +36,14 @@ if (MODE === '--loopback') {
         return connect.apply(this, args);
     };
 }
+// Prove the guard is live before trusting it: the one refusal recorded must be exactly the probe's origin.
+const probe = new URL('https://example.com/');
 try {
-    await globalThis.fetch('https://example.com/');
+    await globalThis.fetch(probe.href);
 } catch {
     // expected: the guard is live
 }
-if (!blocked.includes('https://example.com')) throw new Error('The network guard is not live.');
+if (blocked.length !== 1 || blocked[0] !== probe.origin) throw new Error('The network guard is not live.');
 blocked.length = 0;
 
 // --- The package, resolved by name from the consumer project, from an installed tarball -----------------------
