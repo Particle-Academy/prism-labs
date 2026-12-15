@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "3e4b42155ba6831c5561b8d41e4a4707",
+    "content-hash": "e65f3e81b32e96c855720cab3c19d980",
     "packages": [
         {
             "name": "brick/math",
@@ -3843,11 +3843,11 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-harness",
-                "reference": "3ce3ea890332347985cd4c62c108de7a3f503734"
+                "reference": "f3bf2f0a78b23dd12b0483ef7e2c954dbfdf4933"
             },
             "require": {
                 "laravel/framework": "^12.69.0|^13.30.0",
-                "particle-academy/prism": "^0.155",
+                "particle-academy/prism": "^0.155 || ^0.156",
                 "php": "^8.2"
             },
             "require-dev": {
@@ -11685,8 +11685,8 @@
         {
             "package": "particle-academy/prism",
             "version": "dev-main",
-            "alias": "0.155.1",
-            "alias_normalized": "0.155.1.0"
+            "alias": "0.156.0",
+            "alias_normalized": "0.156.0.0"
         },
         {
             "package": "particle-academy/prism-agent-docs",
