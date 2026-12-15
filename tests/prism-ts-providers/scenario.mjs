@@ -128,8 +128,21 @@ const SYSTEM = 'You are a terse calculator. Use the add tool for arithmetic. Aft
 const PROMPT = `What is ${A} + ${B}? Use the add tool.`;
 
 /**
- * The package's own transports, wrapped to record each response's status, and the parsed body of a non-stream one.
- * The request, and its headers, are never read.
+ * The function_call items a request body sends (OpenAI Responses), by item id and call_id. Only the BODY is read; the
+ * request's headers, which carry the key, are never touched.
+ */
+function sentFunctionCalls(body) {
+    try {
+        const input = JSON.parse(body)?.input;
+        return Array.isArray(input) ? input.filter(item => item?.type === 'function_call').map(item => ({ id: item.id ?? null, call_id: item.call_id ?? null })) : [];
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * The package's own transports, wrapped to record each response's status, the parsed body of a non-stream one, and
+ * the provider's own error body, in full, for any response that is not a 2xx. The request's headers are never read.
  */
 function recorder() {
     const calls = [];
@@ -137,16 +150,24 @@ function recorder() {
         calls,
         transport: async request => {
             const response = await fetchTransport(request);
-            calls.push({ status: response.status, body: response.body });
+            calls.push({ status: response.status, body: response.body, sent: sentFunctionCalls(request.body), error: response.status >= 300 ? response.rawBody : undefined });
             return response;
         },
         streamTransport: async request => {
             const response = await fetchStreamTransport(request);
-            calls.push({ status: response.status, body: null });
-            return response;
+            const call = { status: response.status, body: null, sent: sentFunctionCalls(request.body) };
+            calls.push(call);
+            if (response.status < 300) return response;
+            // Tee the error body as the package reads it, so the provider's exact answer is on record.
+            const { chunks } = response;
+            call.error = '';
+            return { ...response, chunks: (async function* tee() { for await (const chunk of chunks) { call.error += chunk; yield chunk; } })() };
         },
     };
 }
+
+/** What each request of a case sent and got back: status, the function_call ids sent, and any provider error verbatim. */
+const exchanges = rec => rec.calls.map(call => ({ status: call.status, ...(call.sent.length ? { sent_function_calls: call.sent } : {}), ...(call.error !== undefined ? { provider_error: call.error } : {}) }));
 
 class Failure extends Error {}
 function must(condition, message) {
@@ -213,9 +234,9 @@ async function control(provider) {
         }
         must(refused instanceof PrismError, `the provider accepted a tool result with no call (${describe(refused)})`);
         must(rec.calls.length === 1 && rec.calls[0].status === 400, `expected HTTP 400, got ${rec.calls.map(call => call.status).join(', ') || 'no request'} (${describe(refused)})`);
-        return { ...result, statuses: [400], pass: true, detail: describe(refused) };
+        return { ...result, statuses: [400], exchanges: exchanges(rec), pass: true, detail: describe(refused) };
     } catch (error) {
-        return { ...result, statuses: rec.calls.map(call => call.status), pass: false, error: describe(error) };
+        return { ...result, statuses: rec.calls.map(call => call.status), exchanges: exchanges(rec), pass: false, error: describe(error) };
     }
 }
 
@@ -294,9 +315,9 @@ async function runCase(provider, mode) {
         }
         result.final = short(finalText);
         must(digits(finalText).includes(SUM), `replay: the final answer does not contain ${SUM}`);
-        return { ...result, statuses: rec.calls.map(call => call.status), pass: true };
+        return { ...result, statuses: rec.calls.map(call => call.status), exchanges: exchanges(rec), pass: true };
     } catch (error) {
-        return { ...result, statuses: rec.calls.map(call => call.status), pass: false, error: describe(error) };
+        return { ...result, statuses: rec.calls.map(call => call.status), exchanges: exchanges(rec), pass: false, error: describe(error) };
     }
 }
 
@@ -311,6 +332,12 @@ if (fake !== null) await fake.close();
 for (const result of results) {
     console.log(`${result.pass ? 'PASS' : 'FAIL'}  ${result.case}  [${result.model}; HTTP ${result.statuses.join(', ') || '-'}]`);
     for (const key of ['stored', 'tool_calls', 'result_id', 'final', 'detail', 'error']) if (result[key] !== undefined) console.log(`      ${key}: ${result[key]}`);
+    // Every request in full: the function_call item ids and call_ids it sent, and the provider's exact error body.
+    for (const [at, exchange] of (result.exchanges ?? []).entries()) {
+        const sent = exchange.sent_function_calls?.map(call => `id=${call.id} call_id=${call.call_id}`).join('; ');
+        console.log(`      request ${at + 1}: HTTP ${exchange.status}${sent ? `; sent function_call ${sent}` : ''}`);
+        if (exchange.provider_error !== undefined) console.log(`      request ${at + 1} provider response: ${exchange.provider_error}`);
+    }
 }
 writeFileSync(join(here, 'results.json'), `${JSON.stringify({ package: PACKAGE, version, commit: process.env.PRISM_TS_SHA ?? null, mode: MODE.slice(2), models: MODELS, results }, null, 2)}\n`);
 if (blocked.length > 0) {
