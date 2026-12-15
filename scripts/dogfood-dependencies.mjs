@@ -207,12 +207,16 @@ export function inventory(base, names) {
         lab_dirty: git(base, 'status', '--porcelain', '--untracked-files=no') !== '',
         composer_lock_sha256: hash('composer.lock'),
         npm_lock_sha256: hash('package-lock.json'),
-        siblings: names.map(name => ({
-            path: `../${name}`,
-            repository: repositoryIdentity(resolve(base, '..', name)),
-            sha: git(resolve(base, '..', name), 'rev-parse', 'HEAD'),
-            dirty: git(resolve(base, '..', name), 'status', '--porcelain', '--untracked-files=no') !== '',
-        })),
+        // A sibling that was never cloned (a step before --checkout failed) is recorded as such: git cannot run in a
+        // directory that does not exist, and the crash would discard the evidence of everything that does.
+        siblings: names.map(name => {
+            const cwd = resolve(base, '..', name);
+            if (!existsSync(cwd)) return { path: `../${name}`, checked_out: false };
+            return {
+                path: `../${name}`, checked_out: true, repository: repositoryIdentity(cwd), sha: git(cwd, 'rev-parse', 'HEAD'),
+                dirty: git(cwd, 'status', '--porcelain', '--untracked-files=no') !== '',
+            };
+        }),
         // Built npm siblings, when this workspace has them (CI's ACP source lane clones and builds them).
         npm_siblings: NPM_SIBLINGS.map(name => {
             const cwd = resolve(base, '..', name);
@@ -223,6 +227,15 @@ export function inventory(base, names) {
             };
         }),
     };
+}
+
+/**
+ * The record is written whatever happened earlier in the job, so it can describe an incomplete workspace (a step failed
+ * before --checkout). It must then fail, naming what is missing, rather than pass as evidence of a tested graph.
+ */
+export function assertInventoryComplete(evidence) {
+    const missing = evidence.siblings.filter(sibling => !sibling.checked_out).map(sibling => sibling.path);
+    if (missing.length) throw new Error(`Dogfood evidence is incomplete: ${missing.join(', ')} not checked out, so no tested commit can be recorded for them.`);
 }
 
 export async function checkNpmCurrency(manifest, lock, fetchMetadata = fetch) {
@@ -362,6 +375,7 @@ async function main() {
         const evidence = inventory(root, names);
         writeFileSync(resolve(root, 'dogfood-evidence.json'), `${JSON.stringify(evidence, null, 2)}\n`);
         console.log(JSON.stringify(evidence, null, 2));
+        assertInventoryComplete(evidence);
     }
 }
 
