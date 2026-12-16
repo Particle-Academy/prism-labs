@@ -115,7 +115,7 @@ final class ScriptedModel extends PrismFake
                 return $this->response($steps, $turn, FinishReason::Stop, $toolCalls, $toolResults, [...$history, ...$added]);
             }
 
-            $results = $this->callTools($request->tools(), $turn);
+            $results = $this->dispatchTools($request, $turn);
             $steps[] = $this->step('', FinishReason::ToolCalls, $turn, $results, [...$history, ...$added], $request);
             $added[] = new AssistantMessage('', $turn);
             $added[] = new ToolResultMessage($results);
@@ -207,5 +207,21 @@ final class ScriptedModel extends PrismFake
             meta: new Meta('scripted', 'scripted'),
             messages: collect($messages),
         );
+    }
+
+    /**
+     * Runs the turn's tool calls through Prism's own CallsTools. From core 0.157
+     * it takes the request, so a beforeToolDispatch hook on it is honoured; an
+     * earlier core takes the tools array.
+     *
+     * @param  list<ToolCall>  $turn
+     * @return list<ToolResult>
+     */
+    private function dispatchTools(TextRequest $request, array $turn): array
+    {
+        $first = (new \ReflectionMethod($this, 'callTools'))->getParameters()[0]->getType();
+        $takesTools = $first instanceof \ReflectionNamedType && $first->getName() === 'array';
+
+        return $this->callTools($takesTools ? $request->tools() : $request, $turn);
     }
 }
