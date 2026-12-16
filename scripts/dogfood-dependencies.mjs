@@ -24,10 +24,17 @@ export function siblingRepositories(manifest) {
 // builds (--build-npm) them, so a candidate is exercised before it is published.
 export const NPM_SIBLINGS = Object.freeze(['prism-acp-ts']);
 
-// Harness ports the Lab exercises as a CONSUMER would (.github/workflows/harness-ports.yml): each is checked out at --port-ref,
-// checked against the org dependency policy, verified (--verify-port), packed into a tarball or a wheel (--pack-port), and
-// installed from that file into a throwaway project (--install-port) that runs tests/harness-ports/<lang>/.
-export const PORT_SIBLINGS = Object.freeze(['prism-harness-ts', 'prism-harness-py']);
+// Ports the Lab exercises as a CONSUMER would: each is checked out at --port-ref, checked against the org dependency policy,
+// verified (--verify-port), packed into a tarball or a wheel (--pack-port), and installed from that file into a throwaway
+// project (--install-port) that gets the Lab's scenario files for it. The harness ports run in
+// .github/workflows/harness-ports.yml with a fake model; prism-ts runs in .github/workflows/prism-ts-providers.yml against a
+// loopback fake and against the real providers.
+export const PORTS = Object.freeze({
+    'prism-harness-ts': Object.freeze({ kind: 'npm', package: '@particle-academy/prism-harness', scenario: Object.freeze(['tests/harness-ports/ts/scenario.mjs']) }),
+    'prism-harness-py': Object.freeze({ kind: 'python', package: 'prism-ai-harness', scenario: Object.freeze(['tests/harness-ports/py/scenario.py']) }),
+    'prism-ts': Object.freeze({ kind: 'npm', package: '@particle-academy/prism', scenario: Object.freeze(['tests/prism-ts-providers/scenario.mjs', 'tests/prism-ts-providers/fake-providers.mjs']) }),
+});
+export const PORT_SIBLINGS = Object.freeze(Object.keys(PORTS));
 
 /**
  * Candidate pins (draft candidate PRs only): { "<sibling>": { "branch": "...", "sha": "<40 hex>" } }. A pinned sibling is
@@ -54,16 +61,16 @@ export function npmSiblingRef(name, pins) {
 }
 
 /**
- * The ref harness-ports.yml checks a harness port out at: its candidate pin's exact commit, or main. Resolved in a job of
- * its own, so the port's checkout is a plain actions/checkout that precedes the org dependency policy fetch.
+ * The ref a port lane checks a packed port out at: its candidate pin's exact commit, or main. Resolved in a job of its own,
+ * so the port's checkout is a plain actions/checkout that precedes the org dependency policy fetch.
  */
 export function portSiblingRef(name, pins) {
-    if (!PORT_SIBLINGS.includes(name)) throw new Error(`${name} is not a harness port sibling.`);
+    if (!PORT_SIBLINGS.includes(name)) throw new Error(`${name} is not a packed port sibling.`);
     return pins[name]?.sha ?? 'main';
 }
 
 /**
- * The pins a harness port lane honours. Only a pull_request run builds a pinned candidate: it runs with the pull
+ * The pins a port lane honours. Only a pull_request run builds a pinned candidate: it runs with the pull
  * request's own read-only scope. A push to main or a workflow_dispatch runs in a branch's own context, where code a
  * candidate's build executes could reach that branch's shared state, so there every port is built from its main.
  */
@@ -76,7 +83,7 @@ export function portPins(pins, eventName) {
  * commit must be the tip of the pinned branch, as a clone of that branch would be. An unpinned port is main, and logged.
  */
 function verifyPortCheckout(name, pin) {
-    if (!PORT_SIBLINGS.includes(name)) throw new Error(`${name} is not a harness port sibling.`);
+    if (!PORT_SIBLINGS.includes(name)) throw new Error(`${name} is not a packed port sibling.`);
     const target = resolve(root, '..', name);
     if (!existsSync(target)) throw new Error(`${name} is not checked out.`);
     const head = git(target, 'rev-parse', 'HEAD');
@@ -123,9 +130,9 @@ function cloneSibling(name, pin) {
     return target;
 }
 
-/** The one artifact a port's build left in `dir`: a .tgz for the TypeScript port, a .whl for the Python port. */
+/** The one artifact a port's build left in `dir`: a .tgz for an npm port, a .whl for a Python port. */
 function portArtifact(name, dir) {
-    const extension = name === 'prism-harness-ts' ? '.tgz' : '.whl';
+    const extension = PORTS[name].kind === 'npm' ? '.tgz' : '.whl';
     const found = existsSync(dir) ? readdirSync(dir).filter(file => file.endsWith(extension)) : [];
     if (found.length !== 1) throw new Error(`Expected exactly one ${extension} for ${name} in ${dir}, found ${found.length}.`);
     return resolve(dir, found[0]);
@@ -133,19 +140,19 @@ function portArtifact(name, dir) {
 
 /** A fixed program with fixed arguments, no shell. The port lanes run on Linux runners only. */
 function exec(file, args, cwd) {
-    if (process.platform === 'win32') throw new Error('The harness port lanes run on Linux runners only.');
+    if (process.platform === 'win32') throw new Error('The port lanes run on Linux runners only.');
     execFileSync(file, args, { cwd, stdio: 'inherit', timeout: 600000, env: { ...process.env, npm_config_ignore_scripts: 'true' } });
 }
 
 /**
- * Build a checked, verified harness port into the artifact a consumer installs, in $RUNNER_TEMP/artifact. TypeScript:
- * its own lock (`npm ci`, no lifecycle scripts), its own build, `npm pack`. Python: `pip wheel --no-deps`.
+ * Build a checked, verified port into the artifact a consumer installs, in $RUNNER_TEMP/artifact. npm: its own lock
+ * (`npm ci`, no lifecycle scripts), its own build, `npm pack`. Python: `pip wheel --no-deps`.
  */
 function packPort(name) {
     const target = resolve(root, '..', name);
     const artifacts = resolve(process.env.RUNNER_TEMP, 'artifact');
     mkdirSync(artifacts);
-    if (name === 'prism-harness-ts') {
+    if (PORTS[name].kind === 'npm') {
         exec('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], target);
         exec('npm', ['run', 'build'], target);
         exec('npm', ['pack', '--ignore-scripts', '--pack-destination', artifacts], target);
@@ -157,21 +164,20 @@ function packPort(name) {
 
 /**
  * Install that artifact FILE into a throwaway consumer in $RUNNER_TEMP/consumer, as a consumer installs it, never a path
- * link or an editable install, and copy in the Lab's own scenario for that language.
+ * link or an editable install, and copy in the Lab's own scenario files for that port.
  */
 function installPort(name) {
     const artifact = portArtifact(name, resolve(process.env.RUNNER_TEMP, 'artifact'));
     const consumer = resolve(process.env.RUNNER_TEMP, 'consumer');
     mkdirSync(consumer);
-    if (name === 'prism-harness-ts') {
-        writeFileSync(resolve(consumer, 'package.json'), `${JSON.stringify({ name: 'lab-harness-consumer', private: true, type: 'module' }, null, 2)}\n`);
+    if (PORTS[name].kind === 'npm') {
+        writeFileSync(resolve(consumer, 'package.json'), `${JSON.stringify({ name: `lab-${name}-consumer`, private: true, type: 'module' }, null, 2)}\n`);
         exec('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', artifact], consumer);
-        copyFileSync(resolve(root, 'tests', 'harness-ports', 'ts', 'scenario.mjs'), resolve(consumer, 'scenario.mjs'));
     } else {
         exec('python', ['-m', 'venv', resolve(consumer, 'venv')], consumer);
         exec(resolve(consumer, 'venv', 'bin', 'python'), ['-m', 'pip', 'install', '--no-cache-dir', '--only-binary=:all:', artifact], consumer);
-        copyFileSync(resolve(root, 'tests', 'harness-ports', 'py', 'scenario.py'), resolve(consumer, 'scenario.py'));
     }
+    for (const file of PORTS[name].scenario) copyFileSync(resolve(root, ...file.split('/')), resolve(consumer, basename(file)));
     console.log(`Installed ${basename(artifact)} into ${consumer}`);
 }
 
@@ -343,7 +349,7 @@ async function main() {
         if (process.env.GITHUB_ACTIONS !== 'true' || !process.env.RUNNER_TEMP) throw new Error('--pack-port and --install-port are restricted to GitHub Actions.');
         const flag = process.argv.includes('--pack-port') ? '--pack-port' : '--install-port';
         const name = process.argv[process.argv.indexOf(flag) + 1];
-        if (!PORT_SIBLINGS.includes(name)) throw new Error(`${name} is not a harness port sibling.`);
+        if (!PORT_SIBLINGS.includes(name)) throw new Error(`${name} is not a packed port sibling.`);
         (flag === '--pack-port' ? packPort : installPort)(name);
     } else if (process.argv.includes('--build-npm')) {
         // After the org dependency policy has been checked against each clone, never before.

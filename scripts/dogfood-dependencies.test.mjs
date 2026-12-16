@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
-import { inventory, assertInventoryComplete, siblingRepositories, checkNpmCurrency, checkComposerCurrency, checkComposerAliasCurrency, candidatePins, npmSiblingRef, NPM_SIBLINGS, PORT_SIBLINGS, portSiblingRef, portPins } from './dogfood-dependencies.mjs';
+import { inventory, assertInventoryComplete, siblingRepositories, checkNpmCurrency, checkComposerCurrency, checkComposerAliasCurrency, candidatePins, npmSiblingRef, NPM_SIBLINGS, PORT_SIBLINGS, PORTS, portSiblingRef, portPins } from './dogfood-dependencies.mjs';
 
 test('every manifest path is a checkout, including ACP and future satellites', () => {
     const manifest = JSON.parse(readFileSync(new URL('../composer.json', import.meta.url), 'utf8'));
@@ -144,7 +144,7 @@ test('candidate pins name a known sibling, a plain branch and a full commit, or 
 });
 
 test('the harness ports are pinnable siblings, and a pin for one is held to the same rules', () => {
-    assert.deepEqual([...PORT_SIBLINGS], ['prism-harness-ts', 'prism-harness-py']);
+    assert.deepEqual([...PORT_SIBLINGS], ['prism-harness-ts', 'prism-harness-py', 'prism-ts']);
     const known = ['prism', ...NPM_SIBLINGS, ...PORT_SIBLINGS];
     const sha = 'b'.repeat(40);
     assert.ok(candidatePins({ 'prism-harness-ts': { branch: 'release/0.11.x', sha }, 'prism-harness-py': { branch: 'release/0.5.x', sha } }, known));
@@ -152,10 +152,29 @@ test('the harness ports are pinnable siblings, and a pin for one is held to the 
     assert.throws(() => candidatePins({ 'prism-harness-ts': { branch: 'release/0.11.x', sha } }, ['prism', ...NPM_SIBLINGS]));
     assert.equal(portSiblingRef('prism-harness-py', {}), 'main');
     assert.equal(portSiblingRef('prism-harness-ts', { 'prism-harness-ts': { branch: 'release/0.11.x', sha } }), sha);
-    assert.throws(() => portSiblingRef('prism-acp-ts', {}), /not a harness port sibling/);
+    assert.throws(() => portSiblingRef('prism-acp-ts', {}), /not a packed port sibling/);
     const pins = { 'prism-harness-ts': { branch: 'release/0.11.x', sha } };
     assert.deepEqual(portPins(pins, 'pull_request'), pins);
     for (const event of ['push', 'workflow_dispatch', 'schedule', 'pull_request_target', undefined]) assert.deepEqual(portPins(pins, event), {});
+});
+
+test('prism-ts is a packed port: pinnable at a commit, packed as a tarball, and given its own provider scenario', () => {
+    const sha = 'c'.repeat(40);
+    const known = ['prism', ...NPM_SIBLINGS, ...PORT_SIBLINGS];
+    // The pin a draft candidate PR writes for a prism-ts release candidate.
+    const pins = candidatePins({ 'prism-ts': { branch: 'chore/version-0.12.1', sha } }, known);
+    assert.equal(portSiblingRef('prism-ts', portPins(pins, 'pull_request')), sha);
+    assert.equal(portSiblingRef('prism-ts', portPins(pins, 'workflow_dispatch')), 'main');
+    assert.throws(() => candidatePins({ 'prism-ts': { branch: 'main', sha: 'c'.repeat(12) } }, known), /Malformed pin/);
+    // Every packed port names how it is packed and the scenario files a consumer project gets; nothing else.
+    assert.deepEqual(Object.keys(PORTS).sort(), [...PORT_SIBLINGS].sort());
+    assert.deepEqual(PORTS['prism-ts'], { kind: 'npm', package: '@particle-academy/prism', scenario: ['tests/prism-ts-providers/scenario.mjs', 'tests/prism-ts-providers/fake-providers.mjs'] });
+    assert.equal(PORTS['prism-harness-ts'].kind, 'npm');
+    assert.equal(PORTS['prism-harness-py'].kind, 'python');
+    for (const port of Object.values(PORTS)) {
+        assert.ok(Object.isFrozen(port) && Object.isFrozen(port.scenario));
+        for (const file of port.scenario) assert.match(file, /^tests\/[a-z-]+(?:\/[a-z]+)?\/[a-z-]+\.(?:mjs|py)$/);
+    }
 });
 
 test('an npm sibling is checked out at its candidate pin, else main; nothing else resolves', () => {
@@ -190,4 +209,29 @@ test('the evidence record names a missing sibling instead of crashing, and then 
     } finally {
         rmSync(workspace, { recursive: true, force: true });
     }
+});
+
+test('the prism-ts provider lane holds provider keys only where it calls the providers, and every action is pinned', () => {
+    const workflow = readFileSync(new URL('../.github/workflows/prism-ts-providers.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const on = workflow.split('\non:\n', 2)[1].split('\npermissions:', 1)[0];
+    // Paid runs: a pull request touching the lane or its pins, and a dispatch. Never a push, a schedule or a target event.
+    assert.match(on, /^ {2}pull_request:\n {4}paths:\n/m);
+    assert.match(on, /^ {2}workflow_dispatch:/m);
+    for (const trigger of ['push', 'schedule', 'pull_request_target', 'workflow_run', 'repository_dispatch']) assert.doesNotMatch(on, new RegExp(`^  ${trigger}`, 'm'), trigger);
+    assert.match(workflow, /\npermissions:\n {2}contents: read\n/);
+    for (const [, ref] of workflow.matchAll(/uses:\s*([^\s#]+)/g)) assert.match(ref, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/, ref);
+    // Jobs split at two-space keys; steps at "      - ".
+    const jobs = Object.fromEntries(workflow.split('\njobs:\n', 2)[1].split(/\n(?= {2}[a-z][a-z-]*:\n)/).map(job => [job.trim().split(':', 1)[0], job]));
+    assert.deepEqual(Object.keys(jobs), ['pins', 'pack', 'loopback', 'live', 'prism-ts-providers']);
+    for (const [name, job] of Object.entries(jobs)) {
+        for (const step of job.split('\n      - ').slice(1)) {
+            if (!step.includes('secrets.')) continue;
+            assert.equal(name, 'live', `a secret in job ${name}`);
+            assert.ok(step.startsWith('name: Run the consumer scenario against the real providers') || step.startsWith('name: Refuse to upload anything that holds a provider key'), `a secret outside the run and scrub steps: ${step.split('\n', 1)[0]}`);
+        }
+    }
+    assert.match(jobs.live, /if: github\.event_name == 'workflow_dispatch' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository\n/);
+    assert.match(jobs.live, /if: always\(\) && steps\.scrub\.outcome == 'success'/);
+    assert.match(jobs.live, /node scenario\.mjs --live/);
+    assert.match(jobs.loopback, /node scenario\.mjs --loopback/);
 });

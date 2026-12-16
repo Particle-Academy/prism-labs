@@ -26,8 +26,12 @@ same mistake with a different name.
 ## Local only. This is a hard constraint.
 
 Real provider keys live here, and the Lab spends real money. **It is never
-deployed.** There is no staging copy, no preview URL, no CI job that runs it
-against live providers.
+deployed.** There is no staging copy and no preview URL. CI calls live providers
+in exactly two workflows, and neither runs the application: `harness-bench.yml`
+(owner-approved, capped benchmark runs) and `prism-ts-providers.yml` (a prism-ts
+release candidate's packed tarball, proved against Anthropic and OpenAI for a few
+cents before it is published). Both take keys from repository secrets on the one
+step that calls the provider; neither key is ever printed.
 
 The language agents listen on **loopback** by default, and the comment in
 `config/team.php` says why in one line worth repeating: an agent that can run a
