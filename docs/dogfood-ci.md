@@ -242,6 +242,62 @@ A candidate draft PR can pin any sibling, Composer or npm, in
 must be at exactly that commit, or the checkout fails. A pin that names an
 unknown sibling or is malformed also fails. The file does not exist on `main`.
 
+### Python ACP (`prism-acp-py`) candidate coverage
+
+`acp.yml` also runs `ACP (python, source)` on a Windows runner, because
+`prism-ai-acp` starts providers only where it can hold a Job Object. The job
+checks out `Particle-Academy/prism-acp-py` at its candidate pin on a pull
+request (`dogfood-candidate-pins.json`), or at `main` on any other event. It
+checks the tree against the org dependency policy and verifies the commit
+(`--verify-port`). It builds a wheel (`--pack-port`) and installs that file into
+a throwaway venv (`--install-port`). `tests/acp-ports/py/scenario.py` then acts
+as an ACP client, written from the protocol. It talks to
+`tests/acp-ports/py/lab-acp-host.py`, which is the package's documented
+embedding (`serve`, `AcpAgent`, `ClaudeDriver` / `CodexDriver`, `for_session`).
+The only CLIs that run are the Lab's fakes, `fake-claude.py` and
+`fake-codex.py`. They report what they received as the turn's answer, before
+the result frame. There are no secrets, tokens or model calls, and the network
+is blocked.
+
+Each check reads only output: the ACP wire, what a fake CLI received, the
+host's record of what the package reported, and the operating system's own
+answer about a pid. For each provider, the checks cover:
+
+- **Credentials.** The host plants canary values under credential names in
+  several spellings: lower-case, mixed-case, dotless i, padded, zero-width and
+  full-width. It also plants them under host-only secrets, and allow-lists the
+  spellings that a case-insensitive Windows environment treats as the
+  credential. No canary may reach the CLI.
+- **Claude permissions.** These run under wildcard prompts. The person must be
+  asked exactly once per tool call, including for a padded tool name, a
+  homoglyph tool name and a future tool. The tool runs only for an explicit
+  `allow_once`. These answers must all block it: `reject_once`, cancelled, an
+  option that was never offered, a re-cased, padded or zero-width `allow_once`,
+  a JSON-RPC error, and a malformed answer. "Blocks" uses Claude's own rule:
+  exit 2, or exit 0 with a deny decision.
+- **Codex approvals.** Codex must hear `accept` only for the offered allow. A
+  forged, re-cased or never-offered allow, a cancellation or an error must not
+  allow anything. When the provider offers no allow, the client must be offered
+  none.
+- **The plan gate.** A plan of 300 steps or a step of 1,025 characters is not
+  sent. Nothing `plan_update`-shaped reaches a client that did not advertise
+  plan updates. A three-step plan does arrive.
+- **Output caps.** A CLI line over 64,000,000 bytes and an unparseable line are
+  reported to the host. Their content reaches neither the wire nor the host's
+  reports, and the turn after them still ends.
+- **Models.** A flag-shaped model and a terminal escape in a model name never
+  reach the client.
+- **Stop.** A grandchild that asks to break away from the job is started. The
+  package's `StopVerdict` must claim an observed, empty tree, and the OS must
+  agree that the provider and the grandchild are gone.
+
+`scripts/acp-py-release.json` records the published release: the exact version
+and the sha256 of the wheel. It holds nulls while `prism-ai-acp` is
+unpublished. In that state, `--port-release` prints `published=false` and the
+matrix holds only the source lane. Recording a release adds
+`ACP (python, published)`. That lane installs the release from PyPI with
+`--require-hashes` (`--install-port-release`) and runs the same scenario.
+
 ### prism-ts against the real providers
 
 `prism-ts-providers.yml` proves a `@particle-academy/prism` (prism-ts) release
