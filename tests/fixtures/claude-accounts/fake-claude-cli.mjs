@@ -59,9 +59,10 @@ process.stdin.on('data', (chunk) => {
         try { message = JSON.parse(line); } catch { lines.push({ type: 'unparsed' }); continue; }
         lines.push({ type: message?.type ?? null, subtype: message?.request?.subtype ?? null, skip_behaviors: message?.request?.skip_behaviors ?? null });
         if (message?.type === 'control_request' && message.request?.subtype === 'get_usage') {
-            process.stdout.write(`${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response: signed ? SIGNED_IN : SIGNED_OUT } })}\n`);
-            // prism-acp stops the CLI as soon as it has the answer, so the run is recorded now, not at exit.
+            // prism-acp stops the CLI as soon as it has the answer, so the run is recorded BEFORE the answer is written:
+            // recording after it raced the kill, and on a loaded Windows runner the record was lost (no runs file).
             record();
+            process.stdout.write(`${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response: signed ? SIGNED_IN : SIGNED_OUT } })}\n`);
         }
     }
 });
