@@ -33,8 +33,37 @@ export const PORTS = Object.freeze({
     'prism-harness-ts': Object.freeze({ kind: 'npm', package: '@particle-academy/prism-harness', scenario: Object.freeze(['tests/harness-ports/ts/scenario.mjs']) }),
     'prism-harness-py': Object.freeze({ kind: 'python', package: 'prism-ai-harness', scenario: Object.freeze(['tests/harness-ports/py/scenario.py']) }),
     'prism-ts': Object.freeze({ kind: 'npm', package: '@particle-academy/prism', scenario: Object.freeze(['tests/prism-ts-providers/scenario.mjs', 'tests/prism-ts-providers/fake-providers.mjs']) }),
+    // Windows only: the package refuses to start a provider anywhere it cannot hold a Job Object. Its lane is in acp.yml.
+    'prism-acp-py': Object.freeze({
+        kind: 'python', package: 'prism-ai-acp', windows: true,
+        scenario: Object.freeze(['tests/acp-ports/py/scenario.py', 'tests/acp-ports/py/lab-acp-host.py', 'tests/acp-ports/py/fake-claude.py', 'tests/acp-ports/py/fake-codex.py']),
+    }),
 });
 export const PORT_SIBLINGS = Object.freeze(Object.keys(PORTS));
+
+// A port whose PUBLISHED artifact the Lab can also install, by the release record named here. While the record names no
+// version, the port is unpublished and only its source lane runs: the published lane is left out of the matrix
+// (--port-release prints published=false), never run green against nothing. Recording a release is the switch.
+export const PORT_RELEASES = Object.freeze({ 'prism-acp-py': 'scripts/acp-py-release.json' });
+
+/**
+ * A port's release record, checked: null while unpublished (version and wheel_sha256 both null), else the exact version
+ * and the sha256 of the one wheel pip may install. Anything else fails closed.
+ */
+export function portRelease(name, record) {
+    if (!Object.hasOwn(PORT_RELEASES, name)) throw new Error(`${name} has no release record.`);
+    if (record === null || typeof record !== 'object' || Array.isArray(record) || record.package !== PORTS[name].package
+        || Object.keys(record).sort().join(',') !== 'package,version,wheel_sha256') throw new Error(`Malformed release record for ${name}.`);
+    if (record.version === null && record.wheel_sha256 === null) return null;
+    if (typeof record.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(record.version)
+        || typeof record.wheel_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(record.wheel_sha256)) throw new Error(`Malformed release record for ${name}.`);
+    return { package: record.package, version: record.version, wheel_sha256: record.wheel_sha256 };
+}
+
+function readPortRelease(name) {
+    if (!Object.hasOwn(PORT_RELEASES, name)) throw new Error(`${name} has no release record.`);
+    return portRelease(name, JSON.parse(readFileSync(resolve(root, ...PORT_RELEASES[name].split('/')), 'utf8')));
+}
 
 /**
  * Candidate pins (draft candidate PRs only): { "<sibling>": { "branch": "...", "sha": "<40 hex>" } }. A pinned sibling is
@@ -138,10 +167,19 @@ function portArtifact(name, dir) {
     return resolve(dir, found[0]);
 }
 
-/** A fixed program with fixed arguments, no shell. The port lanes run on Linux runners only. */
-function exec(file, args, cwd) {
-    if (process.platform === 'win32') throw new Error('The port lanes run on Linux runners only.');
-    execFileSync(file, args, { cwd, stdio: 'inherit', timeout: 600000, env: { ...process.env, npm_config_ignore_scripts: 'true' } });
+/**
+ * A fixed program with fixed arguments, no shell. The port lanes run on Linux runners, except a port that declares
+ * `windows` (it cannot run anywhere else), which runs on Windows runners only. execFile never goes through cmd.exe.
+ */
+function exec(name, file, args, cwd) {
+    const windows = PORTS[name].windows === true;
+    if ((process.platform === 'win32') !== windows) throw new Error(`The ${name} lane runs on ${windows ? 'Windows' : 'Linux'} runners only.`);
+    execFileSync(file, args, { cwd, stdio: 'inherit', timeout: 600000, windowsHide: true, env: { ...process.env, npm_config_ignore_scripts: 'true' } });
+}
+
+/** The consumer venv's interpreter: Scripts\\python.exe on Windows, bin/python elsewhere. */
+export function venvPython(consumer, platform = process.platform) {
+    return platform === 'win32' ? resolve(consumer, 'venv', 'Scripts', 'python.exe') : resolve(consumer, 'venv', 'bin', 'python');
 }
 
 /**
@@ -153,11 +191,11 @@ function packPort(name) {
     const artifacts = resolve(process.env.RUNNER_TEMP, 'artifact');
     mkdirSync(artifacts);
     if (PORTS[name].kind === 'npm') {
-        exec('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], target);
-        exec('npm', ['run', 'build'], target);
-        exec('npm', ['pack', '--ignore-scripts', '--pack-destination', artifacts], target);
+        exec(name, 'npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], target);
+        exec(name, 'npm', ['run', 'build'], target);
+        exec(name, 'npm', ['pack', '--ignore-scripts', '--pack-destination', artifacts], target);
     } else {
-        exec('python', ['-m', 'pip', 'wheel', '--no-deps', '--no-cache-dir', '--wheel-dir', artifacts, '.'], target);
+        exec(name, 'python', ['-m', 'pip', 'wheel', '--no-deps', '--no-cache-dir', '--wheel-dir', artifacts, '.'], target);
     }
     console.log(`Packed ${name} at ${git(target, 'rev-parse', 'HEAD')}: ${basename(portArtifact(name, artifacts))}`);
 }
@@ -172,13 +210,30 @@ function installPort(name) {
     mkdirSync(consumer);
     if (PORTS[name].kind === 'npm') {
         writeFileSync(resolve(consumer, 'package.json'), `${JSON.stringify({ name: `lab-${name}-consumer`, private: true, type: 'module' }, null, 2)}\n`);
-        exec('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', artifact], consumer);
+        exec(name, 'npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', artifact], consumer);
     } else {
-        exec('python', ['-m', 'venv', resolve(consumer, 'venv')], consumer);
-        exec(resolve(consumer, 'venv', 'bin', 'python'), ['-m', 'pip', 'install', '--no-cache-dir', '--only-binary=:all:', artifact], consumer);
+        exec(name, 'python', ['-m', 'venv', resolve(consumer, 'venv')], consumer);
+        exec(name, venvPython(consumer), ['-m', 'pip', 'install', '--no-cache-dir', '--only-binary=:all:', artifact], consumer);
     }
     for (const file of PORTS[name].scenario) copyFileSync(resolve(root, ...file.split('/')), resolve(consumer, basename(file)));
     console.log(`Installed ${basename(artifact)} into ${consumer}`);
+}
+
+/**
+ * The published lane's install: the recorded release from the registry, by exact version AND wheel hash (pip
+ * --require-hashes), binary only, into the same kind of throwaway consumer, with the same scenario files.
+ */
+function installPortRelease(name) {
+    const release = readPortRelease(name);
+    if (release === null) throw new Error(`${name} has no published release recorded in ${PORT_RELEASES[name]}.`);
+    const consumer = resolve(process.env.RUNNER_TEMP, 'consumer');
+    mkdirSync(consumer);
+    const requirements = resolve(consumer, 'release-requirements.txt');
+    writeFileSync(requirements, `${release.package}==${release.version} --hash=sha256:${release.wheel_sha256}\n`);
+    exec(name, 'python', ['-m', 'venv', resolve(consumer, 'venv')], consumer);
+    exec(name, venvPython(consumer), ['-m', 'pip', 'install', '--no-cache-dir', '--only-binary=:all:', '--no-deps', '--require-hashes', '-r', requirements], consumer);
+    for (const file of PORTS[name].scenario) copyFileSync(resolve(root, ...file.split('/')), resolve(consumer, basename(file)));
+    console.log(`Installed ${release.package} ${release.version} (sha256 ${release.wheel_sha256}) into ${consumer}`);
 }
 
 function npm(cwd, args) {
@@ -344,6 +399,14 @@ async function main() {
         if (process.env.GITHUB_ACTIONS !== 'true') throw new Error('--verify-port is restricted to GitHub Actions.');
         const name = process.argv[process.argv.indexOf('--verify-port') + 1];
         verifyPortCheckout(name, portPins(readPins([...names, ...NPM_SIBLINGS, ...PORT_SIBLINGS]), process.env.GITHUB_EVENT_NAME)[name]);
+    } else if (process.argv.includes('--port-release')) {
+        const name = process.argv[process.argv.indexOf('--port-release') + 1];
+        const release = readPortRelease(name);
+        console.log(`published=${release !== null}`);
+        if (release !== null) console.log(`version=${release.version}`);
+    } else if (process.argv.includes('--install-port-release')) {
+        if (process.env.GITHUB_ACTIONS !== 'true' || !process.env.RUNNER_TEMP) throw new Error('--install-port-release is restricted to GitHub Actions.');
+        installPortRelease(process.argv[process.argv.indexOf('--install-port-release') + 1]);
     } else if (process.argv.includes('--pack-port') || process.argv.includes('--install-port')) {
         // After --verify-port, never before: the org dependency policy has checked this exact tree.
         if (process.env.GITHUB_ACTIONS !== 'true' || !process.env.RUNNER_TEMP) throw new Error('--pack-port and --install-port are restricted to GitHub Actions.');

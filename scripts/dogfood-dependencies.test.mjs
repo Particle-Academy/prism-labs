@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
-import { inventory, assertInventoryComplete, siblingRepositories, checkNpmCurrency, checkComposerCurrency, checkComposerAliasCurrency, candidatePins, npmSiblingRef, NPM_SIBLINGS, PORT_SIBLINGS, PORTS, portSiblingRef, portPins } from './dogfood-dependencies.mjs';
+import { inventory, assertInventoryComplete, siblingRepositories, checkNpmCurrency, checkComposerCurrency, checkComposerAliasCurrency, candidatePins, npmSiblingRef, NPM_SIBLINGS, PORT_SIBLINGS, PORTS, portSiblingRef, portPins, PORT_RELEASES, portRelease, venvPython } from './dogfood-dependencies.mjs';
 
 test('every manifest path is a checkout, including ACP and future satellites', () => {
     const manifest = JSON.parse(readFileSync(new URL('../composer.json', import.meta.url), 'utf8'));
@@ -144,7 +144,7 @@ test('candidate pins name a known sibling, a plain branch and a full commit, or 
 });
 
 test('the harness ports are pinnable siblings, and a pin for one is held to the same rules', () => {
-    assert.deepEqual([...PORT_SIBLINGS], ['prism-harness-ts', 'prism-harness-py', 'prism-ts']);
+    assert.deepEqual([...PORT_SIBLINGS], ['prism-harness-ts', 'prism-harness-py', 'prism-ts', 'prism-acp-py']);
     const known = ['prism', ...NPM_SIBLINGS, ...PORT_SIBLINGS];
     const sha = 'b'.repeat(40);
     assert.ok(candidatePins({ 'prism-harness-ts': { branch: 'release/0.11.x', sha }, 'prism-harness-py': { branch: 'release/0.5.x', sha } }, known));
@@ -175,6 +175,35 @@ test('prism-ts is a packed port: pinnable at a commit, packed as a tarball, and 
         assert.ok(Object.isFrozen(port) && Object.isFrozen(port.scenario));
         for (const file of port.scenario) assert.match(file, /^tests\/[a-z-]+(?:\/[a-z]+)?\/[a-z-]+\.(?:mjs|py)$/);
     }
+});
+
+test('prism-acp-py is a Windows-only packed port with its own ACP scenario, and its published lane switches on a checked release record', () => {
+    const sha = 'd'.repeat(40);
+    const known = ['prism', ...NPM_SIBLINGS, ...PORT_SIBLINGS];
+    const pins = candidatePins({ 'prism-acp-py': { branch: 'main', sha } }, known);
+    assert.equal(portSiblingRef('prism-acp-py', portPins(pins, 'pull_request')), sha);
+    assert.equal(portSiblingRef('prism-acp-py', portPins(pins, 'schedule')), 'main');
+    assert.equal(PORTS['prism-acp-py'].kind, 'python');
+    assert.equal(PORTS['prism-acp-py'].package, 'prism-ai-acp');
+    assert.equal(PORTS['prism-acp-py'].windows, true);
+    // Only the ACP port is Windows-only; every other port keeps the Linux-only lane.
+    assert.deepEqual(Object.keys(PORTS).filter(name => PORTS[name].windows === true), ['prism-acp-py']);
+    assert.ok(venvPython('/tmp/consumer', 'win32').endsWith('python.exe'));
+    assert.ok(venvPython('/tmp/consumer', 'linux').endsWith('python'));
+
+    assert.deepEqual(Object.keys(PORT_RELEASES), ['prism-acp-py']);
+    const committed = JSON.parse(readFileSync(new URL('./acp-py-release.json', import.meta.url), 'utf8'));
+    // Unpublished: null, so --port-release prints published=false and the published lane is left out.
+    assert.equal(portRelease('prism-acp-py', committed), null);
+    const hash = 'e'.repeat(64);
+    assert.deepEqual(portRelease('prism-acp-py', { package: 'prism-ai-acp', version: '0.1.0', wheel_sha256: hash }), { package: 'prism-ai-acp', version: '0.1.0', wheel_sha256: hash });
+    for (const record of [
+        null, [], {}, { package: 'prism-ai-acp', version: '0.1.0', wheel_sha256: null }, { package: 'prism-ai-acp', version: null, wheel_sha256: hash },
+        { package: 'prism-ai-acp', version: '0.1', wheel_sha256: hash }, { package: 'prism-ai-acp', version: '0.1.0rc1', wheel_sha256: hash },
+        { package: 'prism-ai-acp', version: '0.1.0', wheel_sha256: hash.toUpperCase() }, { package: 'prism-ai-acp', version: '0.1.0 --index-url x', wheel_sha256: hash },
+        { package: 'prism-ai-harness', version: '0.1.0', wheel_sha256: hash }, { package: 'prism-ai-acp', version: '0.1.0', wheel_sha256: hash, index: 'x' },
+    ]) assert.throws(() => portRelease('prism-acp-py', record), /Malformed release record/, JSON.stringify(record));
+    assert.throws(() => portRelease('prism-harness-py', { package: 'prism-ai-harness', version: null, wheel_sha256: null }), /no release record/);
 });
 
 test('an npm sibling is checked out at its candidate pin, else main; nothing else resolves', () => {
