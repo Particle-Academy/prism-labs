@@ -205,7 +205,6 @@ jobs:
         resolution: ${{ fromJSON(needs.pins.outputs.acp_py_published == 'true' && '["source","published"]' || '["source"]') }}
     defaults:
       run:
-        shell: bash
         working-directory: prism-labs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -217,8 +216,9 @@ jobs:
           node-version: "24"
       # Only a pull_request run builds a candidate pin (scripts/dogfood-dependencies.mjs portPins). Any other event
       # builds the port's main, named literally here, never a ref another job computed.
+      # Both lanes check it out: the single policy gate below cannot be conditional, so the candidate must exist for it.
       - name: Check out the prism-acp-py candidate (main, or its candidate pin)
-        if: matrix.resolution == 'source' && github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Particle-Academy/prism-acp-py
@@ -226,7 +226,7 @@ jobs:
           path: prism-acp-py
           persist-credentials: false
       - name: Check out prism-acp-py main
-        if: matrix.resolution == 'source' && github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Particle-Academy/prism-acp-py
@@ -301,14 +301,17 @@ jobs:
       - name: Check the allowlist before building or installing anything (this repository and the candidate)
         run: |
           node .third-party-allowlist/third-party/check.mjs --repo .
-          if [ "${{ matrix.resolution }}" = "source" ]; then node .third-party-allowlist/third-party/check.mjs --repo ../prism-acp-py; fi
-          node -e "require('node:fs').rmSync('.third-party-allowlist',{recursive:true,force:true})"
+          node .third-party-allowlist/third-party/check.mjs --repo ../prism-acp-py
+      - name: Remove the allowlist checkout
+        shell: bash
+        run: node -e "require('node:fs').rmSync('.third-party-allowlist',{recursive:true,force:true})"
       - name: Verify the candidate is exactly the pinned commit (or main's tip)
         if: matrix.resolution == 'source'
         run: node scripts/dogfood-dependencies.mjs --verify-port prism-acp-py
       - name: Record the candidate commit
         id: candidate
         if: matrix.resolution == 'source'
+        shell: bash
         run: |
           sha="$(git -C ../prism-acp-py rev-parse HEAD)"
           echo "Exercising Particle-Academy/prism-acp-py at $sha"
@@ -330,6 +333,7 @@ jobs:
         env:
           ACP_PY_SHA: ${{ steps.candidate.outputs.sha }}
           PYTHONIOENCODING: utf-8
+        shell: bash
         run: |
           status=0
           venv/Scripts/python.exe -I scenario.py > scenario.log 2>&1 || status=$?
