@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e65f3e81b32e96c855720cab3c19d980",
+    "content-hash": "daee6732a968fa7dbeca0b8bf4189d85",
     "packages": [
         {
             "name": "brick/math",
@@ -11703,8 +11703,8 @@
         {
             "package": "particle-academy/prism-harness",
             "version": "dev-main",
-            "alias": "0.26.10",
-            "alias_normalized": "0.26.10.0"
+            "alias": "0.26.11",
+            "alias_normalized": "0.26.11.0"
         },
         {
             "package": "particle-academy/prism-human-plus",
