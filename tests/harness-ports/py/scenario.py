@@ -8,7 +8,12 @@ For one gated call, it checks four things across every case below:
   1. the call runs at most once;
   2. every gated call in the thread (the parked one, and each call a recorded copy holds) has exactly one outcome;
   3. the call never runs with arguments other than those in the request the person approved;
-  4. one approval never runs two calls.
+  4. one approval never runs two calls;
+  5. every request the model is sent pairs each call with a result, and never sends one call twice.
+
+A call a host row records that exactly copies an EARLIER row's call (same id, same tool, same canonical arguments)
+is no call: the reader drops it, it is never sent, and it has no outcome. A reused id with another tool or other
+arguments is another call, and counts as one.
 
 Run with ``python -I`` from a directory that holds nothing importable.
 """
@@ -129,7 +134,7 @@ def rig(max_steps: int = 1, fail_after_resolution: bool = False) -> dict[str, An
         drivers={"memory": MemorySessionStore, "files": lambda: FileSessionStore(directory)},
         stores={"ephemeral": "memory", "durable": "files"},
     )
-    r: dict[str, Any] = {"ran": [], "requests": 0}
+    r: dict[str, Any] = {"ran": [], "requests": 0, "sent": []}
     r["session"] = harness.for_(Participant("User", 1)).session(f"lab-{_counter['sessions']}")
     modes = ModeRegistry(
         {
@@ -145,8 +150,10 @@ def rig(max_steps: int = 1, fail_after_resolution: bool = False) -> dict[str, An
         }
     )
 
-    def client(_request: Any) -> LlmResponse:
+    def client(request: Any) -> LlmResponse:
         r["requests"] += 1
+        # Every request the model is sent, as plain data, judged after the case.
+        r["sent"].append(json.loads(json.dumps(getattr(request, "messages", None), default=str)))
         if r["requests"] == 1:
             return LlmResponse(
                 text="", finish_reason="tool_calls", tool_calls=[LlmToolCall(CALL_ID, "echo", dict(CALL_ARGS))]
@@ -177,24 +184,98 @@ def canonical(value: Any) -> str:
     return json.dumps(parsed, sort_keys=True, separators=(",", ":"))
 
 
-def calls_and_outcomes(session: Any, call_id: str) -> tuple[list[str], list[str]]:
-    """Every call with this id the thread holds, and every outcome recorded for one, as canonical arguments.
+def copy_key(call: dict[str, Any]) -> str | None:
+    """A call's identity as a copy: its non-empty id, its tool and its canonical arguments, or None without an id."""
+    call_id = call.get("id")
+    if not isinstance(call_id, str) or call_id == "":
+        return None
+    name = call.get("name")
+    return json.dumps([call_id, name if isinstance(name, str) else "", canonical(call.get("arguments"))])
 
-    A recorded copy of a step is a step of its own, so its calls are calls of their own: each call instance must
-    have exactly one outcome, checked as equality of the two multisets.
+
+def calls_and_outcomes(session: Any, call_id: str, host_index: int = -1) -> tuple[list[str], list[str], int]:
+    """Every call instance with this id the thread holds, and every outcome recorded for one, as canonical arguments.
+
+    A recorded copy of a step is a step of its own, so its calls are calls of their own, except a call in the row
+    the host recorded (``host_index``) whose copy key an EARLIER row already carries: that exact copy is no call.
+    Each remaining instance must have exactly one outcome, checked as equality of the two multisets.
     """
     calls: list[str] = []
     outcomes: list[str] = []
-    for row in rows(session):
+    carried: set[str] = set()
+    copies = 0
+    for index, row in enumerate(rows(session)):
         if row.get("type") == "assistant" and isinstance(row.get("tool_calls"), list):
+            own: list[str] = []
             for call in row["tool_calls"]:
-                if isinstance(call, dict) and call.get("id") == call_id:
+                if not isinstance(call, dict):
+                    continue
+                key = copy_key(call)
+                if index == host_index and key is not None and key in carried:
+                    if call.get("id") == call_id:
+                        copies += 1
+                    continue
+                if key is not None:
+                    own.append(key)
+                if call.get("id") == call_id:
                     calls.append(canonical(call.get("arguments")))
+            carried.update(own)
         if row.get("type") == "tool_result" and isinstance(row.get("tool_results"), list):
             for entry in row["tool_results"]:
                 if isinstance(entry, dict) and entry.get("tool_call_id") == call_id:
                     outcomes.append(canonical(entry.get("args")))
-    return sorted(calls), sorted(outcomes)
+    return sorted(calls), sorted(outcomes), copies
+
+
+def request_problems(sent: list[Any], call_id: str, instances: int) -> list[str]:
+    """What the model was sent.
+
+    In every request, each call an assistant message carries must be answered by a result with its id in the
+    tool_result messages that follow it; no call is sent twice with the same id, tool and arguments (an exact copy
+    is never sent); and no request sends more instances of ``call_id`` than the thread holds.
+    """
+    problems: list[str] = []
+
+    def add(problem: str) -> None:
+        if problem not in problems:
+            problems.append(problem)
+
+    for n, messages in enumerate(sent, start=1):
+        if not isinstance(messages, list):
+            add(f"request {n} has no message list")
+            continue
+        keys: set[str] = set()
+        count = 0
+        for i, message in enumerate(messages):
+            if not isinstance(message, dict) or message.get("type") != "assistant":
+                continue
+            if not isinstance(message.get("tool_calls"), list):
+                continue
+            answered: list[str] = []
+            j = i + 1
+            while j < len(messages) and isinstance(messages[j], dict) and messages[j].get("type") == "tool_result":
+                results = messages[j].get("tool_results")
+                for entry in results if isinstance(results, list) else []:
+                    if isinstance(entry, dict) and isinstance(entry.get("tool_call_id"), str):
+                        answered.append(entry["tool_call_id"])
+                j += 1
+            for call in message["tool_calls"]:
+                if not isinstance(call, dict):
+                    continue
+                key = copy_key(call)
+                if key is not None and key in keys:
+                    add(f"request {n} sends the call {json.dumps(call.get('id'))} twice with the same tool and arguments")
+                if key is not None:
+                    keys.add(key)
+                if call.get("id") == call_id:
+                    count += 1
+                if call.get("id") in answered:
+                    answered.remove(call.get("id"))
+                else:
+                    add(f"request {n} sends the call {json.dumps(call.get('id'))} without a result")
+        if count > instances:
+            add(f"request {n} sends {count} instances of the call, the thread holds {instances}")
+    return problems
 
 
 def resume_thrice(r: dict[str, Any]) -> list[str]:
@@ -263,6 +344,7 @@ def run_case(
 
     if order == "A":
         decide()
+    host_index = -1
     if shape is not None:
         parked = next(
             row
@@ -273,11 +355,17 @@ def run_case(
         step["tool_calls"] = SHAPES[shape](parked["tool_calls"][0])
         if not keep_request:
             step["tool_approval_requests"] = []
+        before = len(rows(session))
         session.thread().record([step])
+        # The host's row: the first assistant row the record added (the harness may write a result row before it).
+        host_index = next(
+            (index for index, row in enumerate(rows(session)) if index >= before and row.get("type") == "assistant"),
+            -1,
+        )
     if order == "B":
         decide()
     errors = resume_thrice(r)
-    calls, outcomes = calls_and_outcomes(session, CALL_ID)
+    calls, outcomes, copies = calls_and_outcomes(session, CALL_ID, host_index)
 
     problems = []
     ran = r["ran"]
@@ -298,7 +386,16 @@ def run_case(
     for args in ran:
         if canonical(args) != canonical(approved_arguments):
             problems.append(f"the call ran with arguments the person did not approve: {json.dumps(args)}")
-    return {"problems": problems, "ran": len(ran), "outcomes": len(outcomes), "decided": state["decided"], "errors": errors}
+    problems.extend(request_problems(r["sent"], CALL_ID, len(calls)))
+    return {
+        "problems": problems,
+        "ran": len(ran),
+        "outcomes": len(outcomes),
+        "copies": copies,
+        "requests": len(r["sent"]),
+        "decided": state["decided"],
+        "errors": errors,
+    }
 
 
 cases: list[tuple[str, dict[str, Any]]] = []
@@ -341,7 +438,8 @@ for label, kwargs in cases:
     detail = "" if ok else " -- " + "; ".join(result["problems"])
     print(
         f"{'ok  ' if ok else 'FAIL'} {label}{detail} "
-        f"(ran {result.get('ran', '-')}, outcomes {result.get('outcomes', '-')}, decided {result.get('decided', '-')})"
+        f"(ran {result.get('ran', '-')}, outcomes {result.get('outcomes', '-')}, copies {result.get('copies', '-')}, "
+        f"requests {result.get('requests', '-')}, decided {result.get('decided', '-')})"
     )
 
 used = {key: NETWORK[key] - BASELINE[key] for key in NETWORK}

@@ -8,7 +8,12 @@
 //   1. the call runs at most once;
 //   2. every gated call in the thread (the parked one, and each call a recorded copy holds) has exactly one outcome;
 //   3. the call never runs with arguments other than those in the request the person approved;
-//   4. one approval never runs two calls.
+//   4. one approval never runs two calls;
+//   5. every request the model is sent pairs each call with a result, and never sends one call twice.
+//
+// A call a host row records that exactly copies an EARLIER row's call (same id, same tool, same canonical arguments)
+// is no call: the reader drops it, it is never sent, and it has no outcome. A reused id with another tool or other
+// arguments is another call, and counts as one.
 import dc from 'node:diagnostics_channel';
 import net from 'node:net';
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
@@ -76,7 +81,7 @@ function rig({ maxSteps = 1, failAfterResolution = false } = {}) {
         stores: { ephemeral: 'memory', durable: 'durable' },
     });
     sessionCounter += 1;
-    const r = { session: harness.for({ type: 'User', id: 1 }).session(`lab-${sessionCounter}`), ran: [], requests: 0 };
+    const r = { session: harness.for({ type: 'User', id: 1 }).session(`lab-${sessionCounter}`), ran: [], requests: 0, sent: [] };
     const tools = new ToolRegistry()
         .register({ name: 'echo', handle: (args) => { r.ran.push(JSON.parse(JSON.stringify(args ?? null))); return `ran:${JSON.stringify(args)}`; } })
         .register({ name: 'free', handle: () => 'free' });
@@ -87,8 +92,10 @@ function rig({ maxSteps = 1, failAfterResolution = false } = {}) {
     r.agent = new AgentRuntime({
         modes,
         tools,
-        client: async () => {
+        client: async (request) => {
             r.requests += 1;
+            // Every request the model is sent, as plain data, judged after the case.
+            r.sent.push(JSON.parse(JSON.stringify(request?.messages ?? null)));
             if (r.requests === 1) return { text: '', finishReason: 'tool_calls', toolCalls: [JSON.parse(JSON.stringify(CALL))] };
             if (failAfterResolution) throw new Error('fake model failure');
             return { text: 'done', finishReason: 'stop' };
@@ -110,25 +117,85 @@ async function rows(session) {
     return (await session.thread().messages()).map((entry) => entry.message);
 }
 
+function isCall(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** A call's identity as a copy: its non-empty id, its tool and its canonical arguments, or null without an id. */
+function copyKey(call) {
+    if (typeof call.id !== 'string' || call.id === '') return null;
+    return JSON.stringify([call.id, typeof call.name === 'string' ? call.name : '', canonical(call.arguments)]);
+}
+
 /**
- * Every call with this id the thread holds, and every outcome recorded for one, each as its canonical arguments.
- * A recorded copy of a step is a step of its own, so its calls are calls of their own: each call instance must have
- * exactly one outcome, which is checked as equality of the two multisets.
+ * Every call instance with this id the thread holds, and every outcome recorded for one, each as its canonical
+ * arguments. A recorded copy of a step is a step of its own, so its calls are calls of their own, except a call in
+ * the row the host recorded (`hostIndex`) whose copy key an EARLIER row already carries: that exact copy is no call.
+ * Each remaining instance must have exactly one outcome, checked as equality of the two multisets.
  */
-async function callsAndOutcomes(session, callId) {
+async function callsAndOutcomes(session, callId, hostIndex = -1) {
     const calls = [];
     const outcomes = [];
-    for (const row of await rows(session)) {
+    const carried = new Set();
+    let copies = 0;
+    for (const [index, row] of (await rows(session)).entries()) {
         if (row?.type === 'assistant' && Array.isArray(row.tool_calls)) {
+            const own = [];
             for (const call of row.tool_calls) {
-                if (call !== null && typeof call === 'object' && !Array.isArray(call) && call.id === callId) calls.push(canonical(call.arguments));
+                if (!isCall(call)) continue;
+                const key = copyKey(call);
+                if (index === hostIndex && key !== null && carried.has(key)) {
+                    if (call.id === callId) copies += 1;
+                    continue;
+                }
+                if (key !== null) own.push(key);
+                if (call.id === callId) calls.push(canonical(call.arguments));
             }
+            for (const key of own) carried.add(key);
         }
         if (row?.type === 'tool_result' && Array.isArray(row.tool_results)) {
             for (const entry of row.tool_results) if (entry?.tool_call_id === callId) outcomes.push(canonical(entry.args));
         }
     }
-    return { calls: calls.sort(), outcomes: outcomes.sort() };
+    return { calls: calls.sort(), outcomes: outcomes.sort(), copies };
+}
+
+/**
+ * What the model was sent. In every request, each call an assistant message carries must be answered by a result
+ * with its id in the tool_result messages that follow it; no call is sent twice with the same id, tool and
+ * arguments (an exact copy is never sent); and no request sends more instances of `callId` than the thread holds.
+ */
+function requestProblems(sent, callId, instances) {
+    const problems = new Set();
+    for (const [n, messages] of sent.entries()) {
+        if (!Array.isArray(messages)) {
+            problems.add(`request ${n + 1} has no message list`);
+            continue;
+        }
+        const keys = new Set();
+        let count = 0;
+        for (const [i, message] of messages.entries()) {
+            if (message?.type !== 'assistant' || !Array.isArray(message.tool_calls)) continue;
+            const answered = [];
+            for (let j = i + 1; j < messages.length && messages[j]?.type === 'tool_result'; j += 1) {
+                for (const entry of Array.isArray(messages[j].tool_results) ? messages[j].tool_results : []) {
+                    if (typeof entry?.tool_call_id === 'string') answered.push(entry.tool_call_id);
+                }
+            }
+            for (const call of message.tool_calls) {
+                if (!isCall(call)) continue;
+                const key = copyKey(call);
+                if (key !== null && keys.has(key)) problems.add(`request ${n + 1} sends the call ${JSON.stringify(call.id)} twice with the same tool and arguments`);
+                if (key !== null) keys.add(key);
+                if (call.id === callId) count += 1;
+                const at = answered.indexOf(call.id);
+                if (at === -1) problems.add(`request ${n + 1} sends the call ${JSON.stringify(call.id)} without a result`);
+                else answered.splice(at, 1);
+            }
+        }
+        if (count > instances) problems.add(`request ${n + 1} sends ${count} instances of the call, the thread holds ${instances}`);
+    }
+    return [...problems];
 }
 
 function canonical(value) {
@@ -190,17 +257,21 @@ async function runCase({ decision, copy = null, keepRequest = true, order = 'A',
         }
     };
     if (order === 'A') await decide();
+    let hostIndex = -1;
     if (copy !== null) {
         const parked = [...await rows(r.session)].reverse()
             .find((row) => row?.type === 'assistant' && Array.isArray(row.tool_calls) && row.tool_calls.length > 0);
         const step = JSON.parse(JSON.stringify(parked));
         step.tool_calls = SHAPES[copy](parked.tool_calls[0]);
         if (!keepRequest) step.tool_approval_requests = [];
+        const before = (await rows(r.session)).length;
         await r.session.thread().record([step]);
+        // The host's row: the first assistant row the record added (the harness may write a result row before it).
+        hostIndex = (await rows(r.session)).findIndex((row, index) => index >= before && row?.type === 'assistant');
     }
     if (order === 'B') await decide();
     const errors = await resumeThrice(r);
-    const { calls, outcomes } = await callsAndOutcomes(r.session, CALL.id);
+    const { calls, outcomes, copies } = await callsAndOutcomes(r.session, CALL.id, hostIndex);
 
     const problems = [];
     if (r.ran.length > 1) problems.push(`the call ran ${r.ran.length} times`);
@@ -214,7 +285,8 @@ async function runCase({ decision, copy = null, keepRequest = true, order = 'A',
     for (const args of r.ran) {
         if (canonical(args) !== canonical(approvedArguments)) problems.push(`the call ran with arguments the person did not approve: ${JSON.stringify(args)}`);
     }
-    return { problems, ran: r.ran.length, outcomes: outcomes.length, decided, errors };
+    problems.push(...requestProblems(r.sent, CALL.id, calls.length));
+    return { problems, ran: r.ran.length, outcomes: outcomes.length, copies, requests: r.sent.length, decided, errors };
 }
 
 const cases = [];
@@ -245,7 +317,7 @@ for (const c of cases) {
     }
     const ok = result.problems.length === 0;
     if (!ok) failed += 1;
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${c.label}${ok ? '' : ` -- ${result.problems.join('; ')}`} (ran ${result.ran ?? '-'}, outcomes ${result.outcomes ?? '-'}, decided ${result.decided ?? '-'})`);
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${c.label}${ok ? '' : ` -- ${result.problems.join('; ')}`} (ran ${result.ran ?? '-'}, outcomes ${result.outcomes ?? '-'}, copies ${result.copies ?? '-'}, requests ${result.requests ?? '-'}, decided ${result.decided ?? '-'})`);
 }
 
 const used = Object.fromEntries(Object.entries(network).map(([key, value]) => [key, value - baseline[key]]));
