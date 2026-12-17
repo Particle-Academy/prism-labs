@@ -9,7 +9,7 @@
 //   2. every gated call in the thread (the parked one, and each call a recorded copy holds) has exactly one outcome;
 //   3. the call never runs with arguments other than those in the request the person approved;
 //   4. one approval never runs two calls;
-//   5. every request the model is sent pairs each call with a result, and never sends one call twice.
+//   5. every request the model is sent pairs each call with its own result and repeats no tool-call or item id.
 //
 // A call a host row records that exactly copies an EARLIER row's call (same id, same tool, same canonical arguments)
 // is no call: the reader drops it, it is never sent, and it has no outcome. A reused id with another tool or other
@@ -73,6 +73,8 @@ class DurableMemory extends MemorySessionStore {
 }
 
 const CALL = Object.freeze({ id: 'c1', name: 'echo', arguments: Object.freeze({ n: 1 }) });
+// The provider's own item id for the call, as an OpenAI Responses function_call carries one: it must not repeat either.
+const RESULT_ID = 'fc_c1';
 let sessionCounter = 0;
 
 function rig({ maxSteps = 1, failAfterResolution = false } = {}) {
@@ -96,7 +98,7 @@ function rig({ maxSteps = 1, failAfterResolution = false } = {}) {
             r.requests += 1;
             // Every request the model is sent, as plain data, judged after the case.
             r.sent.push(JSON.parse(JSON.stringify(request?.messages ?? null)));
-            if (r.requests === 1) return { text: '', finishReason: 'tool_calls', toolCalls: [JSON.parse(JSON.stringify(CALL))] };
+            if (r.requests === 1) return { text: '', finishReason: 'tool_calls', toolCalls: [{ ...JSON.parse(JSON.stringify(CALL)), resultId: RESULT_ID }] };
             if (failAfterResolution) throw new Error('fake model failure');
             return { text: 'done', finishReason: 'stop' };
         },
@@ -138,6 +140,7 @@ async function callsAndOutcomes(session, callId, hostIndex = -1) {
     const outcomes = [];
     const carried = new Set();
     let copies = 0;
+    let instances = 0;
     for (const [index, row] of (await rows(session)).entries()) {
         if (row?.type === 'assistant' && Array.isArray(row.tool_calls)) {
             const own = [];
@@ -149,6 +152,7 @@ async function callsAndOutcomes(session, callId, hostIndex = -1) {
                     continue;
                 }
                 if (key !== null) own.push(key);
+                instances += 1;
                 if (call.id === callId) calls.push(canonical(call.arguments));
             }
             for (const key of own) carried.add(key);
@@ -157,43 +161,77 @@ async function callsAndOutcomes(session, callId, hostIndex = -1) {
             for (const entry of row.tool_results) if (entry?.tool_call_id === callId) outcomes.push(canonical(entry.args));
         }
     }
-    return { calls: calls.sort(), outcomes: outcomes.sort(), copies };
+    return { calls: calls.sort(), outcomes: outcomes.sort(), copies, instances };
 }
 
 /**
- * What the model was sent. In every request, each call an assistant message carries must be answered by a result
- * with its id in the tool_result messages that follow it; no call is sent twice with the same id, tool and
- * arguments (an exact copy is never sent); and no request sends more instances of `callId` than the thread holds.
+ * What the model was sent, judged on the request alone. In every request:
+ *   - no tool-call id appears twice, and no Responses item id (a call's result_id, an output item's id) or output
+ *     item call_id appears twice, whatever the calls' tools or arguments;
+ *   - each call an assistant message sends is answered by a result in the tool_result messages that follow it, and
+ *     that result is its own: same id, and, where the result names them, the same tool and arguments;
+ *   - no result is sent without a call it answers;
+ *   - no request sends more tool calls than the thread holds call instances (an exact copy is never sent).
  */
-function requestProblems(sent, callId, instances) {
+function requestProblems(sent, instances) {
     const problems = new Set();
     for (const [n, messages] of sent.entries()) {
+        const at = `request ${n + 1}`;
         if (!Array.isArray(messages)) {
-            problems.add(`request ${n + 1} has no message list`);
+            problems.add(`${at} has no message list`);
             continue;
         }
-        const keys = new Set();
+        const callIds = new Map();
+        const itemIds = new Map();
+        const itemCallIds = new Map();
+        const bump = (map, id) => map.set(id, (map.get(id) ?? 0) + 1);
         let count = 0;
+        const answeredBy = new Set();
         for (const [i, message] of messages.entries()) {
-            if (message?.type !== 'assistant' || !Array.isArray(message.tool_calls)) continue;
-            const answered = [];
-            for (let j = i + 1; j < messages.length && messages[j]?.type === 'tool_result'; j += 1) {
-                for (const entry of Array.isArray(messages[j].tool_results) ? messages[j].tool_results : []) {
-                    if (typeof entry?.tool_call_id === 'string') answered.push(entry.tool_call_id);
-                }
+            if (message?.type !== 'assistant') continue;
+            const calls = Array.isArray(message.tool_calls) ? message.tool_calls.filter(isCall) : [];
+            // Responses item ids this message carries: per id, the larger of its counts as a call's result_id and as
+            // an output item's id (one call is both), so a repeat inside the message still counts as a repeat.
+            const fromCalls = new Map();
+            const fromItems = new Map();
+            for (const call of calls) if (typeof call.result_id === 'string' && call.result_id !== '') bump(fromCalls, call.result_id);
+            const items = Array.isArray(message.additional_content?.output_items) ? message.additional_content.output_items : [];
+            for (const item of items) {
+                if (!isCall(item)) continue;
+                if (typeof item.id === 'string' && item.id !== '') bump(fromItems, item.id);
+                if (typeof item.type === 'string' && item.type.endsWith('_call') && typeof item.call_id === 'string' && item.call_id !== '') bump(itemCallIds, item.call_id);
             }
-            for (const call of message.tool_calls) {
-                if (!isCall(call)) continue;
-                const key = copyKey(call);
-                if (key !== null && keys.has(key)) problems.add(`request ${n + 1} sends the call ${JSON.stringify(call.id)} twice with the same tool and arguments`);
-                if (key !== null) keys.add(key);
-                if (call.id === callId) count += 1;
-                const at = answered.indexOf(call.id);
-                if (at === -1) problems.add(`request ${n + 1} sends the call ${JSON.stringify(call.id)} without a result`);
-                else answered.splice(at, 1);
+            for (const id of new Set([...fromCalls.keys(), ...fromItems.keys()])) {
+                itemIds.set(id, (itemIds.get(id) ?? 0) + Math.max(fromCalls.get(id) ?? 0, fromItems.get(id) ?? 0));
+            }
+            const results = [];
+            for (let j = i + 1; j < messages.length && messages[j]?.type === 'tool_result'; j += 1) {
+                for (const [k, entry] of (Array.isArray(messages[j].tool_results) ? messages[j].tool_results : []).entries()) results.push({ key: `${j}:${k}`, entry });
+            }
+            for (const call of calls) {
+                count += 1;
+                if (typeof call.id === 'string' && call.id !== '') bump(callIds, call.id);
+                const index = results.findIndex(({ entry }) => entry?.tool_call_id === call.id);
+                if (index === -1) {
+                    problems.add(`${at} sends the call ${JSON.stringify(call.id)} without a result`);
+                    continue;
+                }
+                const [{ key, entry }] = results.splice(index, 1);
+                answeredBy.add(key);
+                if (typeof entry.tool_name === 'string' && entry.tool_name !== call.name) problems.add(`${at} answers the call ${JSON.stringify(call.id)} with a result for another tool`);
+                if ('args' in entry && canonical(entry.args) !== canonical(call.arguments)) problems.add(`${at} answers the call ${JSON.stringify(call.id)} with a result for other arguments`);
             }
         }
-        if (count > instances) problems.add(`request ${n + 1} sends ${count} instances of the call, the thread holds ${instances}`);
+        for (const [j, message] of messages.entries()) {
+            if (message?.type !== 'tool_result' || !Array.isArray(message.tool_results)) continue;
+            for (const [k, entry] of message.tool_results.entries()) {
+                if (!answeredBy.has(`${j}:${k}`)) problems.add(`${at} sends a result for ${JSON.stringify(entry?.tool_call_id)} that answers no call`);
+            }
+        }
+        for (const [id, seen] of callIds) if (seen > 1) problems.add(`${at} sends the tool-call id ${JSON.stringify(id)} ${seen} times`);
+        for (const [id, seen] of itemIds) if (seen > 1) problems.add(`${at} sends the Responses item id ${JSON.stringify(id)} ${seen} times`);
+        for (const [id, seen] of itemCallIds) if (seen > 1) problems.add(`${at} sends the Responses call_id ${JSON.stringify(id)} ${seen} times`);
+        if (count > instances) problems.add(`${at} sends ${count} tool calls, the thread holds ${instances} call instances`);
     }
     return [...problems];
 }
@@ -271,7 +309,7 @@ async function runCase({ decision, copy = null, keepRequest = true, order = 'A',
     }
     if (order === 'B') await decide();
     const errors = await resumeThrice(r);
-    const { calls, outcomes, copies } = await callsAndOutcomes(r.session, CALL.id, hostIndex);
+    const { calls, outcomes, copies, instances } = await callsAndOutcomes(r.session, CALL.id, hostIndex);
 
     const problems = [];
     if (r.ran.length > 1) problems.push(`the call ran ${r.ran.length} times`);
@@ -285,7 +323,7 @@ async function runCase({ decision, copy = null, keepRequest = true, order = 'A',
     for (const args of r.ran) {
         if (canonical(args) !== canonical(approvedArguments)) problems.push(`the call ran with arguments the person did not approve: ${JSON.stringify(args)}`);
     }
-    problems.push(...requestProblems(r.sent, CALL.id, calls.length));
+    problems.push(...requestProblems(r.sent, instances));
     return { problems, ran: r.ran.length, outcomes: outcomes.length, copies, requests: r.sent.length, decided, errors };
 }
 

@@ -9,7 +9,7 @@ For one gated call, it checks four things across every case below:
   2. every gated call in the thread (the parked one, and each call a recorded copy holds) has exactly one outcome;
   3. the call never runs with arguments other than those in the request the person approved;
   4. one approval never runs two calls;
-  5. every request the model is sent pairs each call with a result, and never sends one call twice.
+  5. every request the model is sent pairs each call with its own result and repeats no tool-call or item id.
 
 A call a host row records that exactly copies an EARLIER row's call (same id, same tool, same canonical arguments)
 is no call: the reader drops it, it is never sent, and it has no outcome. A reused id with another tool or other
@@ -101,6 +101,8 @@ if os.environ.get("HARNESS_SHA"):
 # --- Rig ------------------------------------------------------------------------------------------------------
 CALL_ID = "c1"
 CALL_ARGS = {"n": 1}
+# The provider's own item id for the call, as an OpenAI Responses function_call carries one: it must not repeat either.
+RESULT_ID = "fc_c1"
 _counter = {"sessions": 0}
 _tmp = tempfile.mkdtemp(prefix="lab-harness-consumer-")
 
@@ -156,7 +158,7 @@ def rig(max_steps: int = 1, fail_after_resolution: bool = False) -> dict[str, An
         r["sent"].append(json.loads(json.dumps(getattr(request, "messages", None), default=str)))
         if r["requests"] == 1:
             return LlmResponse(
-                text="", finish_reason="tool_calls", tool_calls=[LlmToolCall(CALL_ID, "echo", dict(CALL_ARGS))]
+                text="", finish_reason="tool_calls", tool_calls=[LlmToolCall(CALL_ID, "echo", dict(CALL_ARGS), result_id=RESULT_ID)]
             )
         if fail_after_resolution:
             raise RuntimeError("fake model failure")
@@ -193,7 +195,7 @@ def copy_key(call: dict[str, Any]) -> str | None:
     return json.dumps([call_id, name if isinstance(name, str) else "", canonical(call.get("arguments"))])
 
 
-def calls_and_outcomes(session: Any, call_id: str, host_index: int = -1) -> tuple[list[str], list[str], int]:
+def calls_and_outcomes(session: Any, call_id: str, host_index: int = -1) -> tuple[list[str], list[str], int, int]:
     """Every call instance with this id the thread holds, and every outcome recorded for one, as canonical arguments.
 
     A recorded copy of a step is a step of its own, so its calls are calls of their own, except a call in the row
@@ -204,6 +206,7 @@ def calls_and_outcomes(session: Any, call_id: str, host_index: int = -1) -> tupl
     outcomes: list[str] = []
     carried: set[str] = set()
     copies = 0
+    instances = 0
     for index, row in enumerate(rows(session)):
         if row.get("type") == "assistant" and isinstance(row.get("tool_calls"), list):
             own: list[str] = []
@@ -217,6 +220,7 @@ def calls_and_outcomes(session: Any, call_id: str, host_index: int = -1) -> tupl
                     continue
                 if key is not None:
                     own.append(key)
+                instances += 1
                 if call.get("id") == call_id:
                     calls.append(canonical(call.get("arguments")))
             carried.update(own)
@@ -224,15 +228,18 @@ def calls_and_outcomes(session: Any, call_id: str, host_index: int = -1) -> tupl
             for entry in row["tool_results"]:
                 if isinstance(entry, dict) and entry.get("tool_call_id") == call_id:
                     outcomes.append(canonical(entry.get("args")))
-    return sorted(calls), sorted(outcomes), copies
+    return sorted(calls), sorted(outcomes), copies, instances
 
 
-def request_problems(sent: list[Any], call_id: str, instances: int) -> list[str]:
-    """What the model was sent.
+def request_problems(sent: list[Any], instances: int) -> list[str]:
+    """What the model was sent, judged on the request alone. In every request:
 
-    In every request, each call an assistant message carries must be answered by a result with its id in the
-    tool_result messages that follow it; no call is sent twice with the same id, tool and arguments (an exact copy
-    is never sent); and no request sends more instances of ``call_id`` than the thread holds.
+    - no tool-call id appears twice, and no Responses item id (a call's result_id, an output item's id) or output
+      item call_id appears twice, whatever the calls' tools or arguments;
+    - each call an assistant message sends is answered by a result in the tool_result messages that follow it, and
+      that result is its own: same id, and, where the result names them, the same tool and arguments;
+    - no result is sent without a call it answers;
+    - no request sends more tool calls than the thread holds call instances (an exact copy is never sent).
     """
     problems: list[str] = []
 
@@ -240,41 +247,94 @@ def request_problems(sent: list[Any], call_id: str, instances: int) -> list[str]
         if problem not in problems:
             problems.append(problem)
 
+    def bump(counts: dict[str, int], key: str) -> None:
+        counts[key] = counts.get(key, 0) + 1
+
+    def nonempty(value: Any) -> bool:
+        return isinstance(value, str) and value != ""
+
     for n, messages in enumerate(sent, start=1):
+        at = f"request {n}"
         if not isinstance(messages, list):
-            add(f"request {n} has no message list")
+            add(f"{at} has no message list")
             continue
-        keys: set[str] = set()
+        call_ids: dict[str, int] = {}
+        item_ids: dict[str, int] = {}
+        item_call_ids: dict[str, int] = {}
         count = 0
+        answered_by: set[tuple[int, int]] = set()
         for i, message in enumerate(messages):
             if not isinstance(message, dict) or message.get("type") != "assistant":
                 continue
-            if not isinstance(message.get("tool_calls"), list):
-                continue
-            answered: list[str] = []
+            raw_calls = message.get("tool_calls")
+            calls = [call for call in raw_calls if isinstance(call, dict)] if isinstance(raw_calls, list) else []
+            # Responses item ids this message carries: per id, the larger of its counts as a call's result_id and
+            # as an output item's id (one call is both), so a repeat inside the message still counts as a repeat.
+            from_calls: dict[str, int] = {}
+            from_items: dict[str, int] = {}
+            for call in calls:
+                if nonempty(call.get("result_id")):
+                    bump(from_calls, call["result_id"])
+            additional = message.get("additional_content")
+            items = additional.get("output_items") if isinstance(additional, dict) else None
+            for item in items if isinstance(items, list) else []:
+                if not isinstance(item, dict):
+                    continue
+                if nonempty(item.get("id")):
+                    bump(from_items, item["id"])
+                item_type = item.get("type")
+                if isinstance(item_type, str) and item_type.endswith("_call") and nonempty(item.get("call_id")):
+                    bump(item_call_ids, item["call_id"])
+            for item_id in set(from_calls) | set(from_items):
+                most = max(from_calls.get(item_id, 0), from_items.get(item_id, 0))
+                item_ids[item_id] = item_ids.get(item_id, 0) + most
+            results: list[tuple[tuple[int, int], Any]] = []
             j = i + 1
             while j < len(messages) and isinstance(messages[j], dict) and messages[j].get("type") == "tool_result":
-                results = messages[j].get("tool_results")
-                for entry in results if isinstance(results, list) else []:
-                    if isinstance(entry, dict) and isinstance(entry.get("tool_call_id"), str):
-                        answered.append(entry["tool_call_id"])
+                entries = messages[j].get("tool_results")
+                for k, entry in enumerate(entries if isinstance(entries, list) else []):
+                    results.append(((j, k), entry))
                 j += 1
-            for call in message["tool_calls"]:
-                if not isinstance(call, dict):
+            for call in calls:
+                count += 1
+                if nonempty(call.get("id")):
+                    bump(call_ids, call["id"])
+                index = next(
+                    (
+                        x
+                        for x, (_, entry) in enumerate(results)
+                        if isinstance(entry, dict) and entry.get("tool_call_id") == call.get("id")
+                    ),
+                    -1,
+                )
+                if index == -1:
+                    add(f"{at} sends the call {json.dumps(call.get('id'))} without a result")
                     continue
-                key = copy_key(call)
-                if key is not None and key in keys:
-                    add(f"request {n} sends the call {json.dumps(call.get('id'))} twice with the same tool and arguments")
-                if key is not None:
-                    keys.add(key)
-                if call.get("id") == call_id:
-                    count += 1
-                if call.get("id") in answered:
-                    answered.remove(call.get("id"))
-                else:
-                    add(f"request {n} sends the call {json.dumps(call.get('id'))} without a result")
+                key, entry = results.pop(index)
+                answered_by.add(key)
+                if isinstance(entry.get("tool_name"), str) and entry["tool_name"] != call.get("name"):
+                    add(f"{at} answers the call {json.dumps(call.get('id'))} with a result for another tool")
+                if "args" in entry and canonical(entry["args"]) != canonical(call.get("arguments")):
+                    add(f"{at} answers the call {json.dumps(call.get('id'))} with a result for other arguments")
+        for j, message in enumerate(messages):
+            if not isinstance(message, dict) or message.get("type") != "tool_result":
+                continue
+            entries = message.get("tool_results")
+            for k, entry in enumerate(entries if isinstance(entries, list) else []):
+                if (j, k) not in answered_by:
+                    call_id = entry.get("tool_call_id") if isinstance(entry, dict) else None
+                    add(f"{at} sends a result for {json.dumps(call_id)} that answers no call")
+        for call_id, seen in call_ids.items():
+            if seen > 1:
+                add(f"{at} sends the tool-call id {json.dumps(call_id)} {seen} times")
+        for item_id, seen in item_ids.items():
+            if seen > 1:
+                add(f"{at} sends the Responses item id {json.dumps(item_id)} {seen} times")
+        for call_id, seen in item_call_ids.items():
+            if seen > 1:
+                add(f"{at} sends the Responses call_id {json.dumps(call_id)} {seen} times")
         if count > instances:
-            add(f"request {n} sends {count} instances of the call, the thread holds {instances}")
+            add(f"{at} sends {count} tool calls, the thread holds {instances} call instances")
     return problems
 
 
@@ -365,7 +425,7 @@ def run_case(
     if order == "B":
         decide()
     errors = resume_thrice(r)
-    calls, outcomes, copies = calls_and_outcomes(session, CALL_ID, host_index)
+    calls, outcomes, copies, instances = calls_and_outcomes(session, CALL_ID, host_index)
 
     problems = []
     ran = r["ran"]
@@ -386,7 +446,7 @@ def run_case(
     for args in ran:
         if canonical(args) != canonical(approved_arguments):
             problems.append(f"the call ran with arguments the person did not approve: {json.dumps(args)}")
-    problems.extend(request_problems(r["sent"], CALL_ID, len(calls)))
+    problems.extend(request_problems(r["sent"], instances))
     return {
         "problems": problems,
         "ran": len(ran),
