@@ -193,8 +193,10 @@ test('prism-acp-py is a Windows-only packed port with its own ACP scenario, and 
 
     assert.deepEqual(Object.keys(PORT_RELEASES), ['prism-acp-py']);
     const committed = JSON.parse(readFileSync(new URL('./acp-py-release.json', import.meta.url), 'utf8'));
-    // Unpublished: null, so --port-release prints published=false and the published lane is left out.
-    assert.equal(portRelease('prism-acp-py', committed), null);
+    // Published: the committed record names prism-ai-acp 0.1.0 and its PyPI wheel hash, so the published lane runs.
+    assert.deepEqual(portRelease('prism-acp-py', committed), { package: 'prism-ai-acp', version: '0.1.0', wheel_sha256: 'de5e9a055f3cec0a4d293120fa819dbdd85920b76c00adf50b9a0b594ea4b533' });
+    // A null record still means unpublished.
+    assert.equal(portRelease('prism-acp-py', { package: 'prism-ai-acp', version: null, wheel_sha256: null }), null);
     const hash = 'e'.repeat(64);
     assert.deepEqual(portRelease('prism-acp-py', { package: 'prism-ai-acp', version: '0.1.0', wheel_sha256: hash }), { package: 'prism-ai-acp', version: '0.1.0', wheel_sha256: hash });
     for (const record of [

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "daee6732a968fa7dbeca0b8bf4189d85",
+    "content-hash": "1444613bdfc85045e1968350341130d9",
     "packages": [
         {
             "name": "brick/math",
@@ -3528,7 +3528,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism",
-                "reference": "3ca1a30cd8f1887470b60d45df30f6bb35841edd"
+                "reference": "0e25af226ddea619374061e6e6824552150f8b5f"
             },
             "require": {
                 "ext-fileinfo": "*",
@@ -3543,13 +3543,16 @@
                 "symfony/http-foundation": "^7.2|^8.0",
                 "symfony/polyfill-php83": "^1.32"
             },
+            "conflict": {
+                "guzzlehttp/guzzle": "<7.19.1 || >=8.0 <8.8.1"
+            },
             "replace": {
                 "prism-php/prism": "self.version"
             },
             "require-dev": {
                 "brianium/paratest": "^7.8.4",
                 "laravel/mcp": "^0.6.0|^1.0",
-                "laravel/pint": "1.30.4",
+                "laravel/pint": "1.30.7",
                 "mockery/mockery": "^1.6",
                 "orchestra/testbench": "^10|^11",
                 "pestphp/pest": "^3.0|^4.0",
@@ -3559,6 +3562,7 @@
                 "rector/rector": "2.3.3"
             },
             "suggest": {
+                "ext-curl": "Required by Media::fetchPublicUrlContent(), which refuses to fetch without it (libcurl 7.34.0 or later with SSL on Guzzle 8, 7.21.2 or later on Guzzle 7).",
                 "laravel/mcp": "Required to expose Prism tools through a Laravel MCP server (LaravelMcpTool)."
             },
             "type": "library",
@@ -3636,20 +3640,21 @@
         },
         {
             "name": "particle-academy/prism-acp",
-            "version": "v0.2.0",
+            "version": "v0.3.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Particle-Academy/prism-acp.git",
-                "reference": "98ef721e90226fcfc8e64383f453573ce11ff310"
+                "reference": "65b1b6f94b77a864706faa7f5b2c8f139a4205fb"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Particle-Academy/prism-acp/zipball/98ef721e90226fcfc8e64383f453573ce11ff310",
-                "reference": "98ef721e90226fcfc8e64383f453573ce11ff310",
+                "url": "https://api.github.com/repos/Particle-Academy/prism-acp/zipball/65b1b6f94b77a864706faa7f5b2c8f139a4205fb",
+                "reference": "65b1b6f94b77a864706faa7f5b2c8f139a4205fb",
                 "shasum": ""
             },
             "require": {
                 "ext-ctype": "*",
+                "ext-intl": "*",
                 "ext-json": "*",
                 "ext-mbstring": "*",
                 "php": "^8.2"
@@ -3686,8 +3691,8 @@
                 "issues": "https://github.com/Particle-Academy/prism-acp/issues",
                 "source": "https://github.com/Particle-Academy/prism-acp"
             },
-            "time": "2026-11-26T01:18:06+00:00",
-            "published-time": "2026-11-26T01:41:24+00:00"
+            "time": "2026-12-17T19:34:12+00:00",
+            "published-time": "2026-12-17T19:41:19+00:00"
         },
         {
             "name": "particle-academy/prism-agent-docs",
@@ -3695,7 +3700,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-agent-docs",
-                "reference": "25c8a226e777e3cf55a865f34a8f423477cd1eb6"
+                "reference": "62d91dfa62050771e2390d4dfa17ae6ffbe24f4a"
             },
             "require": {
                 "ext-xmlreader": "*",
@@ -3779,7 +3784,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-browser",
-                "reference": "b0f65a93d650385b5282a487cab35af60589a224"
+                "reference": "65c381579ae5c16dfa374555917354cfc36c28d4"
             },
             "require": {
                 "ext-filter": "*",
@@ -3843,11 +3848,12 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-harness",
-                "reference": "f3bf2f0a78b23dd12b0483ef7e2c954dbfdf4933"
+                "reference": "78295192cbe180cb32aefc9b932290e82a68cc52"
             },
             "require": {
+                "ext-mbstring": "*",
                 "laravel/framework": "^12.69.0|^13.30.0",
-                "particle-academy/prism": "^0.155 || ^0.156",
+                "particle-academy/prism": "^0.156",
                 "php": "^8.2"
             },
             "require-dev": {
@@ -3918,7 +3924,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-human-plus",
-                "reference": "85ef6186b970d783fb1d5300fee3d088fa5419de"
+                "reference": "8504f640fe6a8da600ff21168c6c03cd54f088cc"
             },
             "require": {
                 "ext-curl": "*",
@@ -3984,7 +3990,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-mcp",
-                "reference": "f4fa69ebd4854289876b7d577d2ae5476cf970fe"
+                "reference": "5902ad6f1175e767a7c34fd2c58a07b7da961087"
             },
             "require": {
                 "ext-json": "*",
@@ -4069,7 +4075,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-opentelemetry",
-                "reference": "ac4ff563ad967ad62793a3d2787c38c0bf0a234f"
+                "reference": "05d07268963f672469ebfeff9826b24cd43660fe"
             },
             "require": {
                 "ext-json": "*",
@@ -4083,7 +4089,7 @@
             },
             "require-dev": {
                 "laravel/pint": "^1.14",
-                "open-telemetry/sdk": "^1.3",
+                "open-telemetry/sdk": "^1.6",
                 "orchestra/testbench": "^10|^11",
                 "pestphp/pest": "^3.0|^4.0",
                 "phpstan/phpstan": "^2.1"
@@ -4150,7 +4156,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-perplexity",
-                "reference": "b825ae747cf1374185c342716cb33b8de4490d26"
+                "reference": "80e3407933ed680848e40014bd0a98dc8a72cde3"
             },
             "require": {
                 "laravel/framework": "^12.69.0|^13.30.0",
@@ -4222,7 +4228,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-workspace",
-                "reference": "73316da497d91a4adc68c87b565dc59bd001887f"
+                "reference": "f65ec67d2ccc4f80fb9f013d0a5ddbab5a1cb7d0"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -11686,8 +11692,8 @@
         {
             "package": "particle-academy/prism",
             "version": "dev-main",
-            "alias": "0.156.0",
-            "alias_normalized": "0.156.0.0"
+            "alias": "0.156.1",
+            "alias_normalized": "0.156.1.0"
         },
         {
             "package": "particle-academy/prism-agent-docs",
