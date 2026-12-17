@@ -150,6 +150,9 @@ jobs:
       - name: Exercise the real built prism-acp-ts claudeAccounts with a fake Claude CLI
         if: matrix.resolution == 'source'
         run: node --test --test-concurrency=1 scripts/claude-accounts-real.test.mjs
+      - name: Send an embedded file through the real built prism-acp-ts prompt entry; a forged frame is refused
+        if: matrix.resolution == 'source'
+        run: node --test --test-concurrency=1 scripts/acp-file-frame-real.test.mjs
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -176,6 +179,8 @@ jobs:
           php -r "file_exists('.env') || copy('.env.example', '.env');"
           php artisan config:clear
           php artisan test --filter=AcpTurnTest --fail-on-warning
+      - name: Send an embedded file through the installed package's Claude and Codex prompt entry; a forged frame is refused
+        run: php artisan test --filter=AcpFileFrameTest --fail-on-warning
       - name: Record code and dependency evidence
         if: always()
         run: node scripts/dogfood-dependencies.mjs
