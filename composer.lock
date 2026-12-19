@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "1444613bdfc85045e1968350341130d9",
+    "content-hash": "8f007e7a4712dc9b42e41b80cc69c98f",
     "packages": [
         {
             "name": "brick/math",
@@ -11692,8 +11692,8 @@
         {
             "package": "particle-academy/prism",
             "version": "dev-main",
-            "alias": "0.156.1",
-            "alias_normalized": "0.156.1.0"
+            "alias": "0.156.2",
+            "alias_normalized": "0.156.2.0"
         },
         {
             "package": "particle-academy/prism-agent-docs",
