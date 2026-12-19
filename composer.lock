@@ -3528,7 +3528,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism",
-                "reference": "0e25af226ddea619374061e6e6824552150f8b5f"
+                "reference": "398467e281cf286047c1b1ae71fe53878235bc96"
             },
             "require": {
                 "ext-fileinfo": "*",
