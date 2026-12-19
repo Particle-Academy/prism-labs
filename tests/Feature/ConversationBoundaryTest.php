@@ -155,14 +155,16 @@ final class ConversationBoundaryTest extends TestCase
         $fake->assertCallCount(1);
     }
 
-    public function test_tool_only_voice_turn_keeps_null_audio(): void
+    public function test_a_voice_turn_that_stays_blank_keeps_null_audio(): void
     {
-        $fake = Prism::fake([new TranscriptResponse(text: 'Owned question'), TextResponseFake::make()->withText('')]);
+        // A blank end_turn gets one harness continuation under the same GO;
+        // blank again, the run ends `empty` and nothing is synthesised.
+        $fake = Prism::fake([new TranscriptResponse(text: 'Owned question'), TextResponseFake::make()->withText(''), TextResponseFake::make()->withText('')]);
         $reply = $this->withApprovedLabRun('agent.voice', $this->voiceInput(), fn () => app(LabConversation::class)->voice(...array_values($this->voiceInput())));
         $this->assertFalse($reply->empty);
         $this->assertSame('', $reply->text);
         $this->assertNull($reply->audio);
-        $fake->assertCallCount(2);
+        $fake->assertCallCount(3);
     }
 
     #[DataProvider('changedVoiceInputs')]
