@@ -115,12 +115,16 @@ class OverseerVoiceTest extends TestCase
         ));
     }
 
-    public function test_a_tool_only_turn_answers_without_audio(): void
+    public function test_a_turn_that_stays_blank_answers_without_audio(): void
     {
-        // Legitimate rather than an error: nothing was said aloud, so nothing
-        // is synthesised. The browser must not treat the null as a failure.
-        Prism::fake([
+        // A blank end_turn is not silent success: the harness asks the model
+        // once more before it accepts that nothing was said. When the second
+        // answer is blank too, the run ends `empty`, and nothing is synthesised.
+        // The browser must not treat the null audio as a failure, and the
+        // transcript is still a turn, so `empty` (silence heard) stays false.
+        $fake = Prism::fake([
             new TranscriptResponse(text: 'run the probe'),
+            TextResponseFake::make()->withText(''),
             TextResponseFake::make()->withText(''),
         ]);
 
@@ -130,6 +134,28 @@ class OverseerVoiceTest extends TestCase
         $this->assertSame('', $payload['text']);
         $this->assertNull($payload['audio']);
         $this->assertFalse($payload['empty']);
+        // Transcription, the blank turn and its one continuation; no synthesis.
+        $fake->assertCallCount(3);
+    }
+
+    public function test_a_blank_turn_the_continuation_recovers_is_spoken(): void
+    {
+        // The continuation's answer is the turn's answer, and it is the text
+        // that is synthesised, not the blank that preceded it.
+        $fake = Prism::fake([
+            new TranscriptResponse(text: 'run the probe'),
+            TextResponseFake::make()->withText(''),
+            TextResponseFake::make()->withText('The probe passed.'),
+            new AudioResponse(audio: new GeneratedAudio(base64_encode('spoken'), 'audio/mpeg')),
+        ]);
+
+        $payload = $this->speak()->getData(true);
+
+        $this->assertSame('run the probe', $payload['heard']);
+        $this->assertSame('The probe passed.', $payload['text']);
+        $this->assertSame(base64_encode('spoken'), $payload['audio']);
+        $this->assertFalse($payload['empty']);
+        $fake->assertCallCount(4);
     }
 
     public function test_a_provider_failure_is_reported_rather_than_thrown(): void

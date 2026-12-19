@@ -17,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Prism\Prism\Facades\Prism;
+use Prism\Prism\Testing\TextResponseFake;
 use RuntimeException;
 use Tests\Concerns\ApprovesLabRuns;
 use Tests\TestCase;
@@ -211,7 +212,9 @@ class RunOverseerTurnJobTest extends TestCase
 
     public function test_an_approved_turn_runs_once_without_a_web_login_and_a_late_delivery_preserves_the_answer(): void
     {
-        $fake = Prism::fake([]);
+        // A real answer: a blank one would earn a harness continuation, a
+        // second call that is not the one this test counts.
+        $fake = Prism::fake([TextResponseFake::make()->withText('Everything is on track.')]);
         $turn = $this->approvedTurn();
         $this->assertGuest('web');
         $this->beginApprovedJob('overseer');

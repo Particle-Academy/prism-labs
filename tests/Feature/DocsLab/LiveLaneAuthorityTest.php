@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\DocsLab;
 
+use App\DocsLab\LiveCostObserver;
 use App\DocsLab\Scenarios;
 use App\DocsLab\ScriptedModel;
 use App\Models\DocsLabRun;
@@ -107,10 +108,46 @@ final class LiveLaneAuthorityTest extends TestCase
     {
         // Each scenario is its own harness run, so the harness budget alone
         // would allow the cap PER scenario. The ledger holds it across the
-        // whole approval: here every call really costs about $0.40 (200k
-        // input tokens at $2/M), so the run is refused part-way, by the
-        // ledger, with the spend never above the cap plus one call's
-        // already-admitted cost.
+        // whole approval: here every call costs about $0.09 (25k input tokens
+        // at $2/M plus a full 4096-token answer at $10/M), so a $0.50 cap is
+        // refused part-way, by the ledger, with the spend never above the cap
+        // plus one call's already-admitted cost.
+        //
+        // The usage stays inside what each call reserved (about 33k input
+        // tokens for these requests). A provider reporting more input than
+        // the request could hold is a different failure: the harness charges
+        // it in full and refuses the rest as budget_overrun, which is not the
+        // ledger this test is about.
+        $intent = $this->approveLive($this->liveInput(judge: false), '0.50');
+        $turns = [];
+        foreach (app(Scenarios::class)->all() as $scenario) {
+            array_push($turns, ...ScriptedModel::fromScenario($scenario->scripted));
+        }
+        $model = ScriptedModel::install($turns, [], new Usage(25_000, 4_096));
+
+        $this->artisan('lab:docs-run', ['--lane' => 'live', '--approved-run' => $intent->id])->assertFailed();
+
+        $run = DocsLabRun::query()->sole();
+        $this->assertSame('stopped', $run->status);
+        $this->assertSame('refused:account_exhausted', $run->error);
+        $reservations = DB::table('lab_call_reservations')->where('intent_id', $intent->id)->get();
+        $this->assertCount(count($model->requests()), $reservations, 'Every call that reached the provider was admitted first.');
+        $this->assertTrue($reservations->every(fn ($r) => $r->outcome === 'completed' && (int) $r->charged_microusd < (int) $r->maximum_microusd),
+            'Every admitted call settled inside its reservation, so the refusal is the ledger and not an overrun.');
+        $this->assertLessThan(6, $run->results()->count());
+        // Admission is checked against the cap BEFORE each call; the only
+        // spend past the cap is a call already admitted under it.
+        $admittedBeforeLast = (int) $reservations->slice(0, -1)->sum('charged_microusd') + (int) $reservations->last()->maximum_microusd;
+        $this->assertLessThanOrEqual($intent->cap_microusd, $admittedBeforeLast);
+    }
+
+    public function test_input_beyond_the_reservation_is_charged_in_full_and_stops_the_run(): void
+    {
+        // A provider reporting 200k input tokens for a request that reserved
+        // about 33k is spending past what was admitted. The harness charges
+        // the call in full, and the ledger records that full charge rather
+        // than the reservation, so the overrun cannot hide from the cap. No
+        // further call is admitted, even though $1 would cover another one.
         $intent = $this->approveLive($this->liveInput(judge: false), '1');
         $turns = [];
         foreach (app(Scenarios::class)->all() as $scenario) {
@@ -122,14 +159,15 @@ final class LiveLaneAuthorityTest extends TestCase
 
         $run = DocsLabRun::query()->sole();
         $this->assertSame('stopped', $run->status);
-        $this->assertSame('refused:account_exhausted', $run->error);
-        $reservations = DB::table('lab_call_reservations')->where('intent_id', $intent->id)->get();
-        $this->assertCount(count($model->requests()), $reservations, 'Every call that reached the provider was admitted first.');
-        $this->assertLessThan(6, $run->results()->count());
-        // Admission is checked against the cap BEFORE each call; the only
-        // spend past the cap is a call already admitted under it.
-        $admittedBeforeLast = (int) $reservations->slice(0, -1)->sum('charged_microusd') + (int) $reservations->last()->maximum_microusd;
-        $this->assertLessThanOrEqual($intent->cap_microusd, $admittedBeforeLast);
+        $this->assertSame('refused:budget_overrun', $run->error);
+        $this->assertCount(1, $model->requests(), 'No call is admitted after an overrun.');
+        $reservation = DB::table('lab_call_reservations')->where('intent_id', $intent->id)->sole();
+        $this->assertSame('completed', $reservation->outcome);
+        $this->assertGreaterThan((int) $reservation->maximum_microusd, (int) $reservation->charged_microusd);
+        // 200k input tokens at $2/M.
+        $this->assertSame(400_000, (int) $reservation->charged_microusd);
+        $this->assertSame((int) $reservation->charged_microusd, LiveCostObserver::spentFor($intent->id));
+        $this->assertSame((int) $reservation->charged_microusd, $run->cost_microusd);
     }
 
     public function test_a_go_is_used_once_and_only_for_the_plan_it_approved(): void
