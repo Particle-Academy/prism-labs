@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\DocsLab;
 
+use App\DocsLab\LiveCostObserver;
 use App\DocsLab\Scenarios;
 use App\DocsLab\ScriptedModel;
 use App\Models\DocsLabRun;
@@ -138,6 +139,35 @@ final class LiveLaneAuthorityTest extends TestCase
         // spend past the cap is a call already admitted under it.
         $admittedBeforeLast = (int) $reservations->slice(0, -1)->sum('charged_microusd') + (int) $reservations->last()->maximum_microusd;
         $this->assertLessThanOrEqual($intent->cap_microusd, $admittedBeforeLast);
+    }
+
+    public function test_input_beyond_the_reservation_is_charged_in_full_and_stops_the_run(): void
+    {
+        // A provider reporting 200k input tokens for a request that reserved
+        // about 33k is spending past what was admitted. The harness charges
+        // the call in full, and the ledger records that full charge rather
+        // than the reservation, so the overrun cannot hide from the cap. No
+        // further call is admitted, even though $1 would cover another one.
+        $intent = $this->approveLive($this->liveInput(judge: false), '1');
+        $turns = [];
+        foreach (app(Scenarios::class)->all() as $scenario) {
+            array_push($turns, ...ScriptedModel::fromScenario($scenario->scripted));
+        }
+        $model = ScriptedModel::install($turns, [], new Usage(200_000, 0));
+
+        $this->artisan('lab:docs-run', ['--lane' => 'live', '--approved-run' => $intent->id])->assertFailed();
+
+        $run = DocsLabRun::query()->sole();
+        $this->assertSame('stopped', $run->status);
+        $this->assertSame('refused:budget_overrun', $run->error);
+        $this->assertCount(1, $model->requests(), 'No call is admitted after an overrun.');
+        $reservation = DB::table('lab_call_reservations')->where('intent_id', $intent->id)->sole();
+        $this->assertSame('completed', $reservation->outcome);
+        $this->assertGreaterThan((int) $reservation->maximum_microusd, (int) $reservation->charged_microusd);
+        // 200k input tokens at $2/M.
+        $this->assertSame(400_000, (int) $reservation->charged_microusd);
+        $this->assertSame((int) $reservation->charged_microusd, LiveCostObserver::spentFor($intent->id));
+        $this->assertSame((int) $reservation->charged_microusd, $run->cost_microusd);
     }
 
     public function test_a_go_is_used_once_and_only_for_the_plan_it_approved(): void
