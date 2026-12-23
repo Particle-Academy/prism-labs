@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b78b1d38ac43b507ec897a6b534e3aa0",
+    "content-hash": "f057986185120bddc78b57d3c629b3b3",
     "packages": [
         {
             "name": "brick/math",
@@ -3987,11 +3987,12 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-mcp",
-                "reference": "7c8856596ea613037add2b93e7661e77d7fce1ba"
+                "reference": "3a02cdc9fc18d0d9b87fca17d51b9d9dc0104d72"
             },
             "require": {
                 "ext-json": "*",
                 "ext-mbstring": "*",
+                "guzzlehttp/guzzle": "^7.8.2|^8.0",
                 "laravel/framework": "^12.69.0|^13.30.0",
                 "particle-academy/prism": ">=0.114 <1.0",
                 "php": "^8.2",
@@ -11719,8 +11720,8 @@
         {
             "package": "particle-academy/prism-mcp",
             "version": "dev-main",
-            "alias": "0.3.0",
-            "alias_normalized": "0.3.0.0"
+            "alias": "0.3.1",
+            "alias_normalized": "0.3.1.0"
         },
         {
             "package": "particle-academy/prism-opentelemetry",
