@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "8f007e7a4712dc9b42e41b80cc69c98f",
+    "content-hash": "b78b1d38ac43b507ec897a6b534e3aa0",
     "packages": [
         {
             "name": "brick/math",
@@ -3524,7 +3524,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism",
-                "reference": "398467e281cf286047c1b1ae71fe53878235bc96"
+                "reference": "6779e6cd3964cd2c7ed02d717137325c6f1a90a3"
             },
             "require": {
                 "ext-fileinfo": "*",
@@ -3696,7 +3696,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-agent-docs",
-                "reference": "62d91dfa62050771e2390d4dfa17ae6ffbe24f4a"
+                "reference": "9cb8a57402cd994551e17a212d913654696f1054"
             },
             "require": {
                 "ext-xmlreader": "*",
@@ -3780,12 +3780,13 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-browser",
-                "reference": "65c381579ae5c16dfa374555917354cfc36c28d4"
+                "reference": "28a03e59217ee25d63089b201bd15edfa272784b"
             },
             "require": {
                 "ext-filter": "*",
                 "ext-json": "*",
                 "ext-mbstring": "*",
+                "guzzlehttp/guzzle": "^7.8.2|^8.0",
                 "laravel/framework": "^12.69.0|^13.30.0",
                 "particle-academy/prism": ">=0.114 <1.0",
                 "php": "^8.2",
@@ -3844,7 +3845,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-harness",
-                "reference": "78295192cbe180cb32aefc9b932290e82a68cc52"
+                "reference": "0965ac48b63d4785f71308a721afd2cb376c281b"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -3920,7 +3921,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-human-plus",
-                "reference": "8504f640fe6a8da600ff21168c6c03cd54f088cc"
+                "reference": "350adbbbbd66b51b8f71e81c8d8dd985b0334926"
             },
             "require": {
                 "ext-curl": "*",
@@ -3986,7 +3987,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-mcp",
-                "reference": "5902ad6f1175e767a7c34fd2c58a07b7da961087"
+                "reference": "7c8856596ea613037add2b93e7661e77d7fce1ba"
             },
             "require": {
                 "ext-json": "*",
@@ -4071,7 +4072,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-opentelemetry",
-                "reference": "05d07268963f672469ebfeff9826b24cd43660fe"
+                "reference": "f4b520966d1598827001e7be385e74f01cc81a90"
             },
             "require": {
                 "ext-json": "*",
@@ -4152,7 +4153,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-perplexity",
-                "reference": "80e3407933ed680848e40014bd0a98dc8a72cde3"
+                "reference": "5a35b2cf6ce954f49c14b37aa38d080d105569cf"
             },
             "require": {
                 "laravel/framework": "^12.69.0|^13.30.0",
@@ -4224,7 +4225,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-workspace",
-                "reference": "f65ec67d2ccc4f80fb9f013d0a5ddbab5a1cb7d0"
+                "reference": "c73bd4c50f5d194c12428c73ca5ac1604fca49e3"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -11700,8 +11701,8 @@
         {
             "package": "particle-academy/prism-browser",
             "version": "dev-main",
-            "alias": "0.4.2",
-            "alias_normalized": "0.4.2.0"
+            "alias": "0.4.3",
+            "alias_normalized": "0.4.3.0"
         },
         {
             "package": "particle-academy/prism-harness",
