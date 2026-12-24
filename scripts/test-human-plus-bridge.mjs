@@ -26,6 +26,14 @@ async function settled(promise) {
     }
 }
 
+{
+    // attachSseRelay() starts the connection, so the page must not start it again.
+    const page = fs.readFileSync(new URL('../resources/js/pages/Lab/HumanPlusFixture.tsx', import.meta.url), 'utf8');
+    assert.equal(page.split('attachSseRelay(server').length - 1, 1);
+    assert(!page.includes('.start('), 'The page starts the relay a second time');
+    checks.push('one relay start');
+}
+
 function mount(overrides = {}) {
     const values = { title: 'Owned fixture', notes: '' };
     const server = new MicroMcpServer({ info: { name: 'lab-form-control', version: '1.0.0' } });
