@@ -126,6 +126,11 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
+      # The server renders without a browser document, so it is checked there
+      # and not only in the browser.
+      - name: Untrusted content renders safely on the server
+        run: node --test scripts/content-renderer.test.mjs
+
       - name: Provider probe UI assertions
         run: npm run test:ui
 
