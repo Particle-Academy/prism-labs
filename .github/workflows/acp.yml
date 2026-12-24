@@ -153,6 +153,23 @@ jobs:
       - name: Send an embedded file through the real built prism-acp-ts prompt entry; a forged frame is refused
         if: matrix.resolution == 'source'
         run: node --test --test-concurrency=1 scripts/acp-file-frame-real.test.mjs
+      # The real CLI, without its install script, on the oldest version permissionPrompts supports and a later one. It talks
+      # to a model inside the test on 127.0.0.1 with a fixture key: no account, no secret, no provider call.
+      - name: Install the pinned Claude CLIs
+        if: matrix.resolution == 'source'
+        run: |
+          npm install --prefix ../claude-cli-2.1.310 --ignore-scripts --no-package-lock @anthropic-ai/claude-code-win32-x64@2.1.310
+          npm install --prefix ../claude-cli-2.1.354 --ignore-scripts --no-package-lock @anthropic-ai/claude-code-win32-x64@2.1.354
+      - name: A person's answer decides whether a command of the real Claude CLI 2.1.310 runs
+        if: matrix.resolution == 'source'
+        run: node --test --test-concurrency=1 scripts/claude-permission-prompts-real.test.mjs
+        env:
+          LAB_CLAUDE_CLI: ${{ github.workspace }}/claude-cli-2.1.310/node_modules/@anthropic-ai/claude-code-win32-x64/claude.exe
+      - name: A person's answer decides whether a command of the real Claude CLI 2.1.354 runs
+        if: matrix.resolution == 'source'
+        run: node --test --test-concurrency=1 scripts/claude-permission-prompts-real.test.mjs
+        env:
+          LAB_CLAUDE_CLI: ${{ github.workspace }}/claude-cli-2.1.354/node_modules/@anthropic-ai/claude-code-win32-x64/claude.exe
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
