@@ -236,6 +236,13 @@ build, not the `fake-prism-acp.mjs` stand-in, and drives `readRateLimits`,
 real CLI, account directory or credential is used. The evidence artifact
 records the clone's SHA under `npm_siblings`.
 
+`scripts/claude-permission-prompts-real.test.mjs` loads the same build and runs
+the real Claude CLI, 2.1.310 and 2.1.354, installed without lifecycle scripts. A
+person's yes or no has to decide whether a command runs, and each case is judged
+by the file the command writes, not by a message. The CLI talks to a model inside
+the test on 127.0.0.1 with a fixture key, so no account or secret is used. To run
+it locally, set `LAB_CLAUDE_CLI` to the CLI's executable. A missing CLI fails.
+
 A candidate draft PR can pin any sibling, Composer or npm, in
 `dogfood-candidate-pins.json`:
 `{ "<sibling>": { "branch": "<branch>", "sha": "<40-hex commit>" } }`. The clone
