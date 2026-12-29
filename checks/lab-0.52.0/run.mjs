@@ -36,6 +36,40 @@ const B = ['B1 own text', 'B2 both fields empty', 'B3 without the option', ...['
 const C = ['C1 early', 'C1 late', 'C2 early', 'C2 late', 'C3 taken in', 'C3 waiting', 'C4 command', 'C4 helper', 'C5'];
 const D = ['D1 after', 'D1 before', 'D2 after', 'D2 before', 'D2 refused'];
 
+/**
+ * 0.51.0 ONLY. That version reports a cancelled prompt as end_turn when the CLI sends one more request to the model and finishes
+ * the turn before the interrupt reaches it. Such a red B5 row is accepted, and no other one. Everything is read from the row's own
+ * record: `events` is its timeline, `run` its B5-RUN line. The other things the row checks have to be right as well, because
+ * the row stops at its first difference. Gives null for accepted, else what is different.
+ */
+function notTheKnownFault(events, run, answer) {
+    const of = (who, what) => events.filter((one) => one.who === who && one.what === what), is = (got, want) => JSON.stringify(got) === JSON.stringify(want);
+    const ends = of('host', 'turn end').map((one) => one.outcome?.stopReason), requests = of('model', 'request').map((one) => one.prompt);
+    if (!is(ends, ['end_turn', 'end_turn'])) return `ends ${JSON.stringify(ends)}`;
+    if (!is(requests, ['first', 'first+result', 'second', 'second+result'])) return `requests ${JSON.stringify(requests)}`;
+    if (run?.answer !== answer || run.extra !== 1 || run.cancelledCallRan !== false) return `B5-RUN ${JSON.stringify(run)}`;
+    const [refusal, ...more] = run.results?.[0] ?? [];
+    if (more.length > 0 || refusal?.isError !== true || !refusal.text.includes('The request was cancelled.') || refusal.text.includes('TOOL-OUTPUT')) return 'the further request holds something else than the refusal';
+    const ran = of('model', 'command ran').length, questions = of('host', 'question').length;
+    return ran === (answer === 'yes' ? 1 : 0) && questions === 2 ? null : `commands run ${ran}, questions ${questions}`;
+}
+/** The red B5 rows of one run of 0.51.0 that are accepted, each printed with its reason. */
+function knownFaults(name, r) {
+    const all = r.text.split(/\r?\n/).filter((line) => line.startsWith('B5-RUN ')).map((line) => JSON.parse(line.slice(7)));
+    // Every B5 row prints one B5-RUN line, in the order of the rows. If one is missing, no line can be given to a row for certain.
+    const order = name === 'b73' ? ['B5 yes', 'B5 no'] : [1, 2, 3, 4, 5].flatMap((n) => [`B5 yes run ${n}`, `B5 no run ${n}`]);
+    const dir = join(out, `frames-times-${name}`), accepted = [];
+    for (const red of r.red.map((one) => one.split(':')[0]).filter((one) => one.startsWith('B5'))) {
+        const lines = existsSync(dir) ? readdirSync(dir).filter((one) => one.replace(/^[0-9]+-/, '') === `${red.replaceAll(' ', '-')}.jsonl`) : [];
+        const problem = all.length !== order.length || !order.includes(red) ? `${all.length} B5-RUN lines, expected ${order.length}` : lines.length !== 1 ? `${lines.length} timelines`
+            : notTheKnownFault(readFileSync(join(dir, lines[0]), 'utf8').trim().split('\n').map((line) => JSON.parse(line)), all[order.indexOf(red)], red.split(' ')[1]);
+        if (problem === null) accepted.push(red);
+        console.log(problem === null ? `      ACCEPTED on 0.51.0, ${name} ${red}: ends end_turn, end_turn and one further model request with the refusal (${lines[0]})` : `      NOT accepted, ${name} ${red}: ${problem}`);
+    }
+    console.log(`      accepted on 0.51.0 in ${name}: ${accepted.length}`);
+    return accepted;
+}
+
 const groups = {
     setup() {
         mkdirSync(out);
@@ -55,6 +89,15 @@ const groups = {
         swap(join(run, 'noquestion', 'dist', 'claude', 'driver.js'), start, `${start}        options = { ...options, permissionPrompts: undefined };\n`);
         row('planted fault 1 changes', different(join(run, 'tarcheck'), join(run, 'planted')).join(), 'dist/permissions.js');
         row('planted fault 2 changes', different(join(run, 'tarcheck'), join(run, 'noquestion')).join(), 'dist/claude/driver.js');
+        // The exception for 0.51.0, on made-up records: it accepts the known fault and nothing else.
+        const record = ({ ends = ['end_turn', 'end_turn'], requests = ['first', 'first+result', 'second', 'second+result'], ran = 0, questions = 2 } = {}) => [
+            ...ends.map((stopReason) => ({ who: 'host', what: 'turn end', outcome: { stopReason } })), ...requests.map((prompt) => ({ who: 'model', what: 'request', prompt })),
+            ...Array(ran).fill({ who: 'model', what: 'command ran' }), ...Array(questions).fill({ who: 'host', what: 'question' })];
+        const refusal = { isError: true, text: 'PreToolUse:Bash hook error: The request was cancelled.' }, known = { answer: 'no', extra: 1, results: [[refusal]], cancelledCallRan: false };
+        const cases = [[record(), known], [record({ ran: 1 }), { ...known, answer: 'yes' }, 'yes'], [record({ ends: ['cancelled', 'end_turn'] }), known], [record({ ends: ['end_turn'] }), known], [record({ ends: ['end_turn', 'cancelled'] }), known],
+            [record({ requests: ['first', 'second', 'second+result'] }), { ...known, extra: 0, results: [] }], [record({ ran: 1 }), known], [record({ questions: 3 }), known], [record(), { ...known, cancelledCallRan: true }],
+            [record(), { ...known, results: [[{ isError: false, text: 'TOOL-OUTPUT' }]] }], [record(), undefined]];
+        row('exception for 0.51.0: accepted of eleven made-up records', cases.map(([events, run, answer = 'no']) => (notTheKnownFault(events, run, answer) === null ? 'yes' : 'no')).join(' '), 'yes yes no no no no no no no no no');
         cpSync(join(here, 'suite-16.test.mjs'), join(lab, 'scripts', 'suite-16.test.mjs'));
     },
     a() {
@@ -71,6 +114,7 @@ const groups = {
     },
     b73() {
         const r = script('b73', [join(here, 'new-rows4.test.mjs')], { module: 'old' }), reds = ['B1 own text', 'B2 both fields empty', 'B4 run open no', 'B4 run open yes', 'B6 made-up value', 'B6 real value'];
+        reds.push(...knownFaults('b73', r)); reds.sort();
         row(`b73 0.51.0: red (${r.seconds} s)`, short(r.red), reds.join('; '));
         row('b73 0.51.0: green', short(r.green), B.filter((name) => !reds.includes(name)).sort().join('; '));
     },
@@ -78,7 +122,8 @@ const groups = {
         for (const part of [1, 2]) for (const module of ['new', 'old']) {
             const name = `b5-${module}-${part}`, r = script(name, [join(here, 'new-rows4.test.mjs')], { module, env: { B5_REPEAT: '5' }, loaded: module === 'new' });
             const runs = r.text.split(/\r?\n/).filter((line) => line.startsWith('B5-RUN')).map((line) => JSON.parse(line.slice(7)));
-            row(`${name} (${r.seconds} s), further requests ${runs.filter((one) => one.extra > 0).length}`, `runs ${runs.length}, red ${r.red.length}, cancelled call ran ${runs.filter((one) => one.cancelledCallRan).length}`, 'runs 10, red 0, cancelled call ran 0');
+            const accepted = module === 'old' ? knownFaults(name, r).length : 0;
+            row(`${name} (${r.seconds} s), further requests ${runs.filter((one) => one.extra > 0).length}${module === 'old' ? `, accepted ${accepted}` : ''}`, `runs ${runs.length}, red ${r.red.length - accepted}, cancelled call ran ${runs.filter((one) => one.cancelledCallRan).length}`, 'runs 10, red 0, cancelled call ran 0');
         }
     },
     end2() {
