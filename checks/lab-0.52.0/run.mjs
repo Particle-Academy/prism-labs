@@ -1,0 +1,115 @@
+// node checks/lab-0.52.0/run.mjs <group>: the rows of the Lab proof of @particle-academy/prism-acp 0.52.0, on one system and one CLI version.
+// What a group expects stands here, written before the first run. A group goes on after a red row and fails at its end.
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
+
+const here = import.meta.dirname, lab = resolve(here, '..', '..'), run = resolve(lab, '..', 'run'), out = join(run, 'out'), windows = process.platform === 'win32';
+const slash = (path) => path.split(sep).join('/');
+const version = process.env.CLI_VERSION, cli = join(run, 'cli', 'node_modules', '@anthropic-ai', `claude-code-${windows ? 'win32' : 'linux'}-x64`, windows ? 'claude.exe' : 'claude');
+const old = join(run, 'old', 'node_modules', '@particle-academy', 'prism-acp'), pack = join(run, 'pack', 'particle-academy-prism-acp-0.52.0.tgz');
+const PACK_SHA256 = '2df9db4688fa85276010714342ec044513f329b05bb8645fbc819ba4251ae614';
+const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+const files = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => slash(join(one.parentPath, one.name)).slice(slash(dir).length + 1)).sort();
+/** The files that differ between two folders. */
+const different = (a, b) => [...new Set([...files(a), ...files(b)])].filter((file) => !existsSync(join(a, file)) || !existsSync(join(b, file)) || sha(join(a, file)) !== sha(join(b, file)));
+
+const group = process.argv[2], rows = [];
+const row = (name, got, want, ok = got === want) => { rows.push([ok ? 'green' : 'RED', name, got, want]); console.log(`${new Date().toISOString().slice(11, 19)} ${ok ? 'green' : 'RED  '} ${name}: ${got}${ok ? '' : ` | expected ${want}`}`); };
+/** Runs a script with its output in out/<name>.log and gives the names of its green and red tests. */
+function script(name, args, { env = {}, module = 'new', loaded = false, minutes = 10 } = {}) {
+    const log = join(out, `${name}.log`), began = Date.now();
+    const result = spawnSync(process.execPath, [...(loaded ? ['--import', new URL('./loaded.mjs', import.meta.url).href] : []), ...args], {
+        cwd: lab, encoding: 'utf8', timeout: minutes * 60_000, maxBuffer: 1 << 28, windowsHide: true,
+        env: { ...process.env, LAB_ROOT: lab, LAB_CLAUDE_CLI: cli, LAB_PRISM_ACP_MODULE: join(module === 'old' ? old : join(run, module), 'dist', 'index.js'), ...(loaded ? { LOADED_LOG: join(out, `loaded-${name}.log`) } : {}), ...env },
+    });
+    const text = `${result.stdout}${result.stderr}`; writeFileSync(log, text);
+    const top = text.split('failing tests')[0].split(/\r?\n/), named = (mark) => top.filter((line) => line.startsWith(`${mark} `)).map((line) => line.slice(2).replace(/ [(][0-9.]+ms[)]$/, ''));
+    // The heading "✖ failing tests:" is cut off above and leaves a line with the mark alone.
+    return { text, exit: result.status, green: named('✔'), red: named('✖').filter((one) => one.trim() !== ''), seconds: Math.round((Date.now() - began) / 1000) };
+}
+const short = (names) => names.map((name) => name.split(':')[0]).sort().join('; ');
+const B = ['B1 own text', 'B2 both fields empty', 'B3 without the option', ...['default', 'run'].flatMap((lines) => ['open', 'over'].flatMap((when) => ['no', 'yes'].map((answer) => `B4 ${lines} ${when} ${answer}`))), 'B5 no', 'B5 yes', 'B6 made-up value', 'B6 no value', 'B6 real value'];
+const C = ['C1 early', 'C1 late', 'C2 early', 'C2 late', 'C3 taken in', 'C3 waiting', 'C4 command', 'C4 helper', 'C5'];
+
+const groups = {
+    setup() {
+        mkdirSync(out);
+        row('packed file sha256', sha(pack), PACK_SHA256);
+        row('files in the packed file', String(files(join(run, 'tarcheck')).length), '108');
+        const cliSums = {
+            'win32 2.1.310': 'f9a3920634ae3b961ee92c2eb58d0051f5f8852b120983d0a4f57b6a5efeba61', 'win32 2.1.354': '93abcc68fac0d2ae8fd38ad83a4e87318b899e441faf9ab1403632f380bd874f',
+            'linux 2.1.310': 'b73676430af12f97316a798b8371f81d640f90a58bdcb8f3ce56a835bb47df56', 'linux 2.1.354': '90de4f327e39b750d9592f5c5254b398f43b5dbc6faa91dc688b7006966ed7e5',
+        };
+        row(`Claude CLI ${version} sha256`, sha(cli), cliSums[`${process.platform} ${version}`]);
+        row('0.51.0 from npm: version', JSON.parse(readFileSync(join(old, 'package.json'), 'utf8')).version, '0.51.0');
+        row('0.51.0 from npm: driver.js sha256', sha(join(old, 'dist', 'claude', 'driver.js')), '3a5d1c4bf247ae94e28f6686de2e0c8485acfa4770c2b6394b0154fad40f8737');
+        // The two planted faults: every answer is a yes; nobody is asked.
+        const swap = (file, a, b) => { const text = readFileSync(file, 'utf8'); if (text.split(a).length !== 2) throw new Error(`not once: ${a}`); writeFileSync(file, text.replace(a, () => b)); };
+        swap(join(run, 'planted', 'dist', 'permissions.js'), 'const optionId = answer.optionId;', "const optionId = 'allow_once';");
+        const start = '    constructor(options, events = {}) {\n';
+        swap(join(run, 'noquestion', 'dist', 'claude', 'driver.js'), start, `${start}        options = { ...options, permissionPrompts: undefined };\n`);
+        row('planted fault 1 changes', different(join(run, 'tarcheck'), join(run, 'planted')).join(), 'dist/permissions.js');
+        row('planted fault 2 changes', different(join(run, 'tarcheck'), join(run, 'noquestion')).join(), 'dist/claude/driver.js');
+        cpSync(join(here, 'suite-16.test.mjs'), join(lab, 'scripts', 'suite-16.test.mjs'));
+    },
+    a() {
+        for (const [name, module, want, file] of [['A5', 'new', '6/0', 'claude-accounts-real'], ['A6', 'new', '7/0', 'acp-file-frame-real'], ['A1', 'new', '14/0', 'claude-permission-prompts-real'], ['A2', 'new', '16/0', 'suite-16'], ['A3', 'planted', '7/9', 'suite-16'], ['A4', 'noquestion', '2/14', 'suite-16']]) {
+            const r = script(name, [join('scripts', `${file}.test.mjs`)], { module, loaded: true, minutes: 15 });
+            row(`${name} ${file}${module === 'new' ? '' : `, fault: ${module}`} (${r.seconds} s)`, `${r.green.length}/${r.red.length}`, want);
+            if (module === 'new') for (const red of r.red) console.log(`      red: ${red}`);
+        }
+    },
+    b3() {
+        const r = script('b3', [join(here, 'new-rows3.test.mjs')], { loaded: true });
+        row(`b3 0.52.0: green (${r.seconds} s)`, short(r.green), [...B].sort().join('; '));
+        row('b3 0.52.0: red', short(r.red), '');
+    },
+    b73() {
+        const r = script('b73', [join(here, 'new-rows3.test.mjs')], { module: 'old' }), reds = ['B1 own text', 'B2 both fields empty', 'B4 run open no', 'B4 run open yes', 'B6 made-up value', 'B6 real value'];
+        row(`b73 0.51.0: red (${r.seconds} s)`, short(r.red), reds.join('; '));
+        row('b73 0.51.0: green', short(r.green), B.filter((name) => !reds.includes(name)).sort().join('; '));
+    },
+    b5() {
+        for (const part of [1, 2]) for (const module of ['new', 'old']) {
+            const name = `b5-${module}-${part}`, r = script(name, [join(here, 'new-rows3.test.mjs')], { module, env: { B5_REPEAT: '5' }, loaded: module === 'new' });
+            const runs = r.text.split(/\r?\n/).filter((line) => line.startsWith('B5-RUN')).map((line) => JSON.parse(line.slice(7)));
+            row(`${name} (${r.seconds} s), further requests ${runs.filter((one) => one.extra > 0).length}`, `runs ${runs.length}, red ${r.red.length}, cancelled call ran ${runs.filter((one) => one.cancelledCallRan).length}`, 'runs 10, red 0, cancelled call ran 0');
+        }
+    },
+    end2() {
+        for (const [name, rounds, limits] of [['pilot', 20, []], ['end200', 200, [join(here, 'limits.json')]]]) {
+            const r = script(name, ['--expose-gc', join(here, 'end-run2.mjs'), slash(join(run, 'new')), slash(cli), slash(lab), join(out, name), String(rounds), ...limits], { loaded: true, minutes: 19 });
+            console.log(r.text);
+            row(`end2 ${rounds} rounds (${r.seconds} s)`, `${r.text.trim().split(/\r?\n/).at(-1)} exit ${r.exit}`, 'PASS exit 0');
+        }
+    },
+    c() {
+        for (const module of ['new', 'old']) {
+            const r = script(`c-${module}`, [join(here, 'c-rows.test.mjs')], { module, loaded: module === 'new', minutes: 12, env: { FRAMES_DIR: join(out, `frames-${module}`) } });
+            console.log(r.text);
+            if (module === 'new') {
+                row(`C 0.52.0: green (${r.seconds} s)`, short(r.green), [...C].sort().join('; '));
+                row('C 0.52.0: red', short(r.red), '');
+            } else {
+                row('C5 0.51.0', r.red.some((name) => name.startsWith('C5')) && /STAYS OPEN: the prompt had not ended 45 seconds/.test(r.text) ? 'red, stays open' : 'other', 'red, stays open');
+                row(`C1 to C4 0.51.0, recorded only (${r.seconds} s)`, `red: ${short(r.red.filter((name) => !name.startsWith('C5')))}`, 'every row ran', r.green.length + r.red.length === C.length);
+            }
+        }
+    },
+    last() {
+        const dir = slash(join(run, 'new')), logs = readdirSync(out).filter((name) => name.startsWith('loaded-') && !/-A[34][.]log$/.test(name)).sort();
+        row('module lists', logs.join(' '), ['A1', 'A2', 'A5', 'A6', 'b3', 'b5-new-1', 'b5-new-2', 'c-new', 'end200', 'pilot'].map((name) => `loaded-${name}.log`).join(' '));
+        for (const log of logs) {
+            const own = readFileSync(join(out, log), 'utf8').trim().split('\n').map((line) => [line.slice(0, 64), line.slice(65).trim()]).filter(([, path]) => path.toLowerCase().startsWith(`${dir.toLowerCase()}/`));
+            const other = own.filter(([sum, path]) => sha(join(run, 'tarcheck', path.slice(dir.length + 1))) !== sum);
+            row(`${log}: ${own.length} modules from the package`, `${other.length} different`, '0 different', own.length > 0 && other.length === 0);
+        }
+        row('files of the package folder that differ from the packed file', different(join(run, 'tarcheck'), join(run, 'new')).join() || 'none', 'none');
+        row('packed file sha256', sha(pack), PACK_SHA256);
+    },
+};
+await groups[group]();
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### ${group}\n\n| | row | result | expected |\n|---|---|---|---|\n${rows.map((one) => `| ${one.map((cell) => cell.replaceAll('|', '/')).join(' | ')} |`).join('\n')}\n\n`);
+if (rows.length === 0 || rows.some(([state]) => state === 'RED')) process.exitCode = 1;
