@@ -12,6 +12,11 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     if (frame.request?.subtype === 'initialize') {
         say({ type: 'control_response', response: { subtype: 'success', request_id: frame.request_id, response: { models: [], claude_code_version: '2.1.354' } } });
         say({ type: 'system', subtype: 'init', session_id, tools: [], mcp_servers: [] });
+        // The output comes as stream frames first, as from the real CLI: the driver shows text only from them.
+        const stream = (event) => say({ type: 'stream_event', session_id, parent_tool_use_id: null, event });
+        stream({ type: 'message_start', message: { id: 'msg_background', type: 'message', role: 'assistant', content: [], stop_reason: null, usage: { input_tokens: 10, output_tokens: 1 } } });
+        stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+        stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'BG-OUT' } });
         say({ type: 'assistant', parent_tool_use_id: null, message: { id: 'msg_background', role: 'assistant', content: [{ type: 'text', text: 'BG-OUT' }], usage: { input_tokens: 10, output_tokens: 5 } } });
     } else if (frame.type === 'user') say({ type: 'command_lifecycle', command_uuid: frame.uuid, state: 'started' });
     else if (frame.request?.subtype === 'interrupt') {
