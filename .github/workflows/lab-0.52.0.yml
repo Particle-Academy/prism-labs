@@ -152,7 +152,10 @@ jobs:
       - name: 7 C1 to C5, background turns, on 0.52.0 and 0.51.0
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node checks/lab-0.52.0/run.mjs c
-      - name: 8 last, every loaded module equals the packed file
+      - name: 8 D1 and D2, a cancelled turn that finishes first, Claude and Codex, on 0.52.0 and 0.51.0
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node checks/lab-0.52.0/run.mjs d
+      - name: 9 last, every loaded module equals the packed file
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node checks/lab-0.52.0/run.mjs last
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

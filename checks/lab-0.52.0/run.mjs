@@ -34,6 +34,7 @@ function script(name, args, { env = {}, module = 'new', loaded = false, minutes 
 const short = (names) => names.map((name) => name.split(':')[0]).sort().join('; ');
 const B = ['B1 own text', 'B2 both fields empty', 'B3 without the option', ...['default', 'run'].flatMap((lines) => ['open', 'over'].flatMap((when) => ['no', 'yes'].map((answer) => `B4 ${lines} ${when} ${answer}`))), 'B5 no', 'B5 yes', 'B6 made-up value', 'B6 no value', 'B6 real value'];
 const C = ['C1 early', 'C1 late', 'C2 early', 'C2 late', 'C3 taken in', 'C3 waiting', 'C4 command', 'C4 helper', 'C5'];
+const D = ['D1 after', 'D1 before', 'D2 after', 'D2 before', 'D2 refused'];
 
 const groups = {
     setup() {
@@ -100,9 +101,21 @@ const groups = {
             }
         }
     },
+    d() {
+        const now = script('d-new', [join(here, 'd-rows.test.mjs')], { loaded: true, env: { FRAMES_DIR: join(out, 'frames-d-new') } });
+        console.log(now.text);
+        row(`D 0.52.0: green (${now.seconds} s)`, short(now.green), D.join('; '));
+        row('D 0.52.0: red', short(now.red), '');
+        const before = script('d-old', [join(here, 'd-rows.test.mjs')], { module: 'old', env: { FRAMES_DIR: join(out, 'frames-d-old') } });
+        console.log(before.text);
+        row(`D 0.51.0: red (${before.seconds} s)`, short(before.red), 'D1 after; D1 before; D2 after; D2 before');
+        row('D 0.51.0: green', short(before.green), 'D2 refused');
+        // Red for the right reason, and not because a row did not come about.
+        row('D 0.51.0: the cancelled prompt was reported as end_turn', String(before.text.split(/\r?\n/).filter((line) => line.startsWith('ROW-NOTE') && line.endsWith(' first=end_turn')).length), '5');
+    },
     last() {
         const dir = slash(join(run, 'new')), logs = readdirSync(out).filter((name) => name.startsWith('loaded-') && !/-A[34][.]log$/.test(name)).sort();
-        row('module lists', logs.join(' '), ['A1', 'A2', 'A5', 'A6', 'b3', 'b5-new-1', 'b5-new-2', 'c-new', 'end200', 'pilot'].map((name) => `loaded-${name}.log`).join(' '));
+        row('module lists', logs.join(' '), ['A1', 'A2', 'A5', 'A6', 'b3', 'b5-new-1', 'b5-new-2', 'c-new', 'd-new', 'end200', 'pilot'].map((name) => `loaded-${name}.log`).join(' '));
         for (const log of logs) {
             const own = readFileSync(join(out, log), 'utf8').trim().split('\n').map((line) => [line.slice(0, 64), line.slice(65).trim()]).filter(([, path]) => path.toLowerCase().startsWith(`${dir.toLowerCase()}/`));
             const other = own.filter(([sum, path]) => sha(join(run, 'tarcheck', path.slice(dir.length + 1))) !== sum);
