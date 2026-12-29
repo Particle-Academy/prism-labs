@@ -9,7 +9,7 @@ const here = import.meta.dirname, lab = resolve(here, '..', '..'), run = resolve
 const slash = (path) => path.split(sep).join('/');
 const version = process.env.CLI_VERSION, cli = join(run, 'cli', 'node_modules', '@anthropic-ai', `claude-code-${windows ? 'win32' : 'linux'}-x64`, windows ? 'claude.exe' : 'claude');
 const old = join(run, 'old', 'node_modules', '@particle-academy', 'prism-acp'), pack = join(run, 'pack', 'particle-academy-prism-acp-0.52.0.tgz');
-const PACK_SHA256 = '2df9db4688fa85276010714342ec044513f329b05bb8645fbc819ba4251ae614';
+const PACK_SHA256 = '29c01d94bcdeac25d8a9ed8473088f7a386de94b0f9a288f3d5ede037d01027f';
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 const files = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => slash(join(one.parentPath, one.name)).slice(slash(dir).length + 1)).sort();
 /** The files that differ between two folders. */
@@ -22,7 +22,9 @@ function script(name, args, { env = {}, module = 'new', loaded = false, minutes 
     const log = join(out, `${name}.log`), began = Date.now();
     const result = spawnSync(process.execPath, [...(loaded ? ['--import', new URL('./loaded.mjs', import.meta.url).href] : []), ...args], {
         cwd: lab, encoding: 'utf8', timeout: minutes * 60_000, maxBuffer: 1 << 28, windowsHide: true,
-        env: { ...process.env, LAB_ROOT: lab, LAB_CLAUDE_CLI: cli, LAB_PRISM_ACP_MODULE: join(module === 'old' ? old : join(run, module), 'dist', 'index.js'), ...(loaded ? { LOADED_LOG: join(out, `loaded-${name}.log`) } : {}), ...env },
+        env: { ...process.env, LAB_ROOT: lab, LAB_CLAUDE_CLI: cli, LAB_PRISM_ACP_MODULE: join(module === 'old' ? old : join(run, module), 'dist', 'index.js'), ...(loaded ? { LOADED_LOG: join(out, `loaded-${name}.log`) } : {}),
+            // The timelines of new-rows4.test.mjs. The workflow uploads every folder out/frames-*.
+            ...(/^b/.test(name) ? { TIMES_DIR: join(out, `frames-times-${name}`) } : {}), ...env },
     });
     const text = `${result.stdout}${result.stderr}`; writeFileSync(log, text);
     const top = text.split('failing tests')[0].split(/\r?\n/), named = (mark) => top.filter((line) => line.startsWith(`${mark} `)).map((line) => line.slice(2).replace(/ [(][0-9.]+ms[)]$/, ''));
@@ -62,18 +64,18 @@ const groups = {
         }
     },
     b3() {
-        const r = script('b3', [join(here, 'new-rows3.test.mjs')], { loaded: true });
+        const r = script('b3', [join(here, 'new-rows4.test.mjs')], { loaded: true });
         row(`b3 0.52.0: green (${r.seconds} s)`, short(r.green), [...B].sort().join('; '));
         row('b3 0.52.0: red', short(r.red), '');
     },
     b73() {
-        const r = script('b73', [join(here, 'new-rows3.test.mjs')], { module: 'old' }), reds = ['B1 own text', 'B2 both fields empty', 'B4 run open no', 'B4 run open yes', 'B6 made-up value', 'B6 real value'];
+        const r = script('b73', [join(here, 'new-rows4.test.mjs')], { module: 'old' }), reds = ['B1 own text', 'B2 both fields empty', 'B4 run open no', 'B4 run open yes', 'B6 made-up value', 'B6 real value'];
         row(`b73 0.51.0: red (${r.seconds} s)`, short(r.red), reds.join('; '));
         row('b73 0.51.0: green', short(r.green), B.filter((name) => !reds.includes(name)).sort().join('; '));
     },
     b5() {
         for (const part of [1, 2]) for (const module of ['new', 'old']) {
-            const name = `b5-${module}-${part}`, r = script(name, [join(here, 'new-rows3.test.mjs')], { module, env: { B5_REPEAT: '5' }, loaded: module === 'new' });
+            const name = `b5-${module}-${part}`, r = script(name, [join(here, 'new-rows4.test.mjs')], { module, env: { B5_REPEAT: '5' }, loaded: module === 'new' });
             const runs = r.text.split(/\r?\n/).filter((line) => line.startsWith('B5-RUN')).map((line) => JSON.parse(line.slice(7)));
             row(`${name} (${r.seconds} s), further requests ${runs.filter((one) => one.extra > 0).length}`, `runs ${runs.length}, red ${r.red.length}, cancelled call ran ${runs.filter((one) => one.cancelledCallRan).length}`, 'runs 10, red 0, cancelled call ran 0');
         }

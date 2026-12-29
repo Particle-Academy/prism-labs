@@ -38,7 +38,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Particle-Academy/prism-acp-ts
-          ref: 25d80a01b118c71ee26a1b5b19aad591cfb2bc76
+          ref: 7402aef5b6c47f67a841aa914dcdc0b8a4f782ba
           path: prism-acp-ts
           persist-credentials: false
       - name: Fetch the third-party allowlist
@@ -113,8 +113,8 @@ jobs:
       - name: Build and pack prism-acp 0.52.0 from the commit
         working-directory: prism-acp-ts
         run: |
-          test "$(git rev-parse HEAD)" = 25d80a01b118c71ee26a1b5b19aad591cfb2bc76
-          test "$(git rev-parse 'HEAD^{tree}')" = a54729edcafee379554d2a81e71d954cfced7dbd
+          test "$(git rev-parse HEAD)" = 7402aef5b6c47f67a841aa914dcdc0b8a4f782ba
+          test "$(git rev-parse 'HEAD^{tree}')" = 1ed4291845bc6482d75ace8095f711d13e364217
           npm ci --ignore-scripts
           node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit
           node node_modules/typescript/bin/tsc -p tsconfig.json

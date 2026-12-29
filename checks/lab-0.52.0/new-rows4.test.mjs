@@ -16,9 +16,15 @@
 //   npm 0.51.0 (B7), both CLIs: RED  = B1, B2, B4 run open yes and no (one interrupt only), B6 made-up value, B6 real value.
 //                               GREEN = B3 (the option is not used), B4 default open yes and no, B6 no value.
 //                               RECORDED, NOT JUDGED (assumed green) = B4 run over, B4 default over, B5. A cancelled call that ran is a fault anywhere.
+//
+// FOURTH VERSION. The rows and what they expect are unchanged. New: every session leaves a timeline, also when its row is red.
+// TIMES_DIR/<n>-<row>.jsonl holds, in the order of one clock (Date.now), what the host did ("host": prompt, cancel, question,
+// answer, the whole outcome of onTurnEnd, problems, exit), what the model got and gave ("model") and which lines passed
+// between driver and CLI ("in", "out", from shim-times.mjs, next to interrupts.txt). Lines keep only their kind, ids and
+// reasons: no text, no path, no key.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -27,11 +33,14 @@ import { pathToFileURL } from 'node:url';
 
 const [modulePath, realCli, lab] = ['LAB_PRISM_ACP_MODULE', 'LAB_CLAUDE_CLI', 'LAB_ROOT'].map((name) => { assert.ok(process.env[name], name); return resolve(process.env[name]); });
 const launcher = join(lab, 'tests', 'fixtures', 'claude-permission', 'loopback-cli.mjs');
-const shim = resolve(import.meta.dirname, 'shim.mjs');
+const shim = resolve(import.meta.dirname, 'shim-times.mjs');
+const timesDir = process.env.TIMES_DIR === undefined ? null : resolve(process.env.TIMES_DIR);
+if (timesDir !== null) mkdirSync(timesDir, { recursive: true });
+let sessions = 0, rowName = 'row';
 const acp = await import(pathToFileURL(modulePath).href);
 const base = mkdtempSync(join(tmpdir(), 'lab-new-'));
 after(() => rmSync(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
-const test = (name, run) => { if (!process.env.B5_REPEAT || name.startsWith('B5')) nodeTest(name, run); };
+const test = (name, run) => { if (!process.env.B5_REPEAT || name.startsWith('B5')) nodeTest(name, (...args) => { rowName = name.split(':')[0]; return run(...args); }); };
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 const token = () => randomBytes(6).toString('hex');
 console.log(`package ${modulePath}\ncli ${realCli}`);
@@ -44,13 +53,13 @@ function cleanEnv(home) {
 const strings = (value) => (typeof value === 'string' ? [value] : value !== null && typeof value === 'object' ? Object.values(value).flatMap(strings) : []);
 
 /** `calls[name]` is the command the model asks for in answer to PROMPT-name; `onRequest(name)` runs before it answers. */
-async function startModel(calls, onRequest) {
+async function startModel(calls, onRequest, note) {
     const seen = { prompts: [], bodies: [], ran: [] };
     const server = createServer(async (request, response) => {
         response.on('error', () => {});
         let raw = '';
         try { for await (const chunk of request) raw += chunk; } catch { return; }
-        if (request.url.startsWith('/ran/')) { seen.ran.push(request.url.slice(5)); response.end('ok'); return; }
+        if (request.url.startsWith('/ran/')) { note('command ran'); seen.ran.push(request.url.slice(5)); response.end('ok'); return; }
         if (!request.url.includes('/messages') || request.url.includes('count_tokens')) { response.writeHead(404); response.end('{}'); return; }
         const body = JSON.parse(raw), text = JSON.stringify(body.messages);
         let content = [{ type: 'text', text: 'done' }];
@@ -58,6 +67,8 @@ async function startModel(calls, onRequest) {
             const name = [...text.matchAll(/PROMPT-(\w+)/g)].at(-1)?.[1];
             const afterTool = text.lastIndexOf('"tool_result"') > text.lastIndexOf('PROMPT-');
             seen.prompts.push(name + (afterTool ? '+result' : '')); seen.bodies.push(body);
+            note('request', { prompt: seen.prompts.at(-1) });
+            response.on('close', () => { note(response.writableFinished ? 'answer sent' : 'connection closed before the answer', { prompt: name + (afterTool ? '+result' : '') }); });
             await onRequest?.(name, afterTool);
             if (!afterTool && calls[name] !== undefined) content = [{ type: 'tool_use', id: `toolu_${token()}`, name: 'Bash', input: { command: calls[name], description: 'mark' } }];
         }
@@ -84,18 +95,26 @@ async function startModel(calls, onRequest) {
 async function session({ calls = {}, onRequest, person = () => 'yes', turns = 1, options = {}, act, finish }) {
     const root = mkdtempSync(join(base, 'case-')), cwd = join(root, 'ws'), home = join(root, 'home'); mkdirSync(cwd); mkdirSync(home);
     let driver;
-    const model = await startModel(calls, (name, afterTool) => onRequest?.(driver, name, afterTool));
+    const timeline = [], note = (who) => (what, more = {}) => { timeline.push({ at: Date.now(), who, what, ...more }); }, host = note('host');
+    const model = await startModel(calls, (name, afterTool) => onRequest?.(driver, name, afterTool), note('model'));
     writeFileSync(join(cwd, 'mark.cjs'), `require('http').get(${JSON.stringify(model.url)} + '/ran/' + process.argv[2], (r) => { r.resume(); console.log('TOOL-OUTPUT'); });\n`);
     const key = `lab-fixture-${token()}`, config = join(root, 'loopback.json');
-    writeFileSync(config, JSON.stringify({ cli: realCli, modelUrl: model.url, key, alwaysYes: false, launcher, record: join(root, 'interrupts.txt') }));
+    writeFileSync(config, JSON.stringify({ cli: realCli, modelUrl: model.url, key, alwaysYes: false, launcher, record: join(root, 'interrupts.txt'), frames: join(root, 'frames.jsonl') }));
     const ends = [], problems = [];
     driver = new acp.ClaudeDriver({
         cwd, binary: process.execPath, binaryArgs: [shim, config], parentEnv: cleanEnv(home), credentials: { mode: 'apiKey', apiKey: key, home },
         model: 'claude-sonnet-5-5', permissionMode: 'bypassPermissions', permissionPrompts: { tools: ['Bash'] }, ...options,
     }, {
-        onProtocolError: (reason) => { problems.push(reason); }, onTurnEnd: (outcome) => { ends.push(outcome.stopReason); }, onExit: () => { ends.push('exit'); },
-        onRequestPermission: async (request) => ({ outcome: 'selected', optionId: await person(request.toolCall.rawInput.command) === 'yes' ? 'allow_once' : 'reject_once' }),
+        onProtocolError: (reason) => { host('problem', { reason }); problems.push(reason); }, onTurnEnd: (outcome) => { host('turn end', { outcome }); ends.push(outcome.stopReason); }, onExit: () => { host('exit'); ends.push('exit'); },
+        onRequestPermission: async (request) => {
+            host('question'); const said = await person(request.toolCall.rawInput.command); host('answer', { said });
+            return { outcome: 'selected', optionId: said === 'yes' ? 'allow_once' : 'reject_once' };
+        },
     });
+    // The times of the host's own calls. The driver gets each call unchanged.
+    const prompt = driver.prompt.bind(driver), cancel = driver.cancel.bind(driver);
+    driver.prompt = (content) => { const at = Date.now(), turnId = prompt(content); timeline.push({ at, who: 'host', what: 'prompt', name: /PROMPT-(\w+)/.exec(content)?.[1], turnId }); return turnId; };
+    driver.cancel = () => { host('cancel called'); const done = cancel(); done.then(() => host('interrupt written'), () => host('cancel failed')); return done; };
     const until = async (what, done) => { const end = Date.now() + 40_000; while (!done()) { if (Date.now() > end) throw new Error(`waited 40 s for ${what}: ${JSON.stringify({ ends, prompts: model.seen.prompts, problems })}`); await wait(25); } };
     try {
         driver.start();
@@ -109,7 +128,14 @@ async function session({ calls = {}, onRequest, person = () => 'yes', turns = 1,
         const result = { interrupts, ends: [...ends], prompts: model.seen.prompts, ran: model.seen.ran, bodies: model.seen.bodies, told: model.seen.bodies.flatMap((body) => strings([body.system, body.messages, body.tools])).join('\n') };
         console.log(JSON.stringify({ interrupts, ends: result.ends, prompts: result.prompts, ran: result.ran.length, problems }));
         return result;
-    } finally { await driver.stop({ graceMs: 0 }); model.close(); }
+    } finally {
+        await driver.stop({ graceMs: 0 }); model.close();
+        if (timesDir !== null) {
+            const file = join(root, 'frames.jsonl'), passed = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [];
+            const all = [...timeline, ...passed].sort((a, b) => a.at - b.at), to = join(timesDir, `${++sessions}-${rowName.replaceAll(/[^\w.-]+/g, '-')}.jsonl`);
+            for (const one of all) appendFileSync(to, JSON.stringify({ ms: one.at - all[0].at, ...one }) + '\n');
+        }
+    }
 }
 
 const OWN = { commit: `Lab-Commit: ${token()}`, pr: `Lab "pull" € ${token()}\nsecond line` };
