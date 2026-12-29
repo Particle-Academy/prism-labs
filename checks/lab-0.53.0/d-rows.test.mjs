@@ -1,8 +1,8 @@
-// Rows D for @particle-academy/prism-acp 0.52.0: the host cancels a running prompt, and the agent finishes the turn normally all
+// Rows D for @particle-academy/prism-acp 0.53.0: the host cancels a running prompt, and the agent finishes the turn normally all
 // the same. The prompt ends as cancelled and `raw` keeps the agent's own word. If Codex refuses the interrupt, the turn that then
 // completes stays end_turn. Both agents are played by scripted-agents.mjs through the package's own process start.
 //
-// EXPECTED, written before the first run. 0.52.0: every row green. 0.51.0: D1 before, D1 after, D2 before and D2 after red,
+// EXPECTED, written before the first run. 0.53.0: every row green. 0.51.0: D1 before, D1 after, D2 before and D2 after red,
 // because the cancelled prompt is reported as end_turn; D2 refused green.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

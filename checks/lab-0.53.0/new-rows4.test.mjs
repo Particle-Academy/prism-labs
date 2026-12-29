@@ -1,4 +1,4 @@
-// Lab rows (B) for @particle-academy/prism-acp 0.52.0. Judged only by what the model server received (requests to
+// Lab rows (B) for @particle-academy/prism-acp 0.53.0. Judged only by what the model server received (requests to
 // the model, and the calls a command makes to /ran/<token>) and by what the prompts or describe() returned.
 //
 // SECOND VERSION. new-rows.test.mjs (826c1815...) was run once on 2.1.310: 11 of 12 green, B5 yes red, because the model
@@ -9,10 +9,10 @@
 // THIRD VERSION. In the second one (b8f8b33b...) B4 used the default shellLines 'block': there the driver holds a prompt
 // back until the CLI has confirmed its settings, a cancel drops it locally, and the second interrupt is never reached.
 // B4 now runs with 'run' as well, and every B4 row counts from outside, in shim.mjs, the interrupts that went to the CLI
-// and the answers of the CLI to them. Interrupts expected on 0.52.0: run open 2, run over 2, default open 1, default over 2.
+// and the answers of the CLI to them. Interrupts expected on 0.53.0: run open 2, run over 2, default open 1, default over 2.
 //
 // EXPECTATIONS, fixed before the first run of this version:
-//   packed file 0.52.0, both CLIs: every row green.
+//   packed file 0.53.0, both CLIs: every row green.
 //   npm 0.51.0 (B7), both CLIs: RED  = B1, B2, B4 run open yes and no (one interrupt only), B6 made-up value, B6 real value.
 //                               GREEN = B3 (the option is not used), B4 default open yes and no, B6 no value.
 //                               RECORDED, NOT JUDGED (assumed green) = B4 run over, B4 default over, B5. A cancelled call that ran is a fault anywhere.

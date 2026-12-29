@@ -1,11 +1,11 @@
-// Rows C for @particle-academy/prism-acp 0.52.0: prompts and cancels while a turn runs that the CLI started itself for a
+// Rows C for @particle-academy/prism-acp 0.53.0: prompts and cancels while a turn runs that the CLI started itself for a
 // finished background task. C1 to C4: the REAL Claude CLI with a model inside this file on 127.0.0.1. C5: scripted-cli.mjs.
 //
 // Each row first proves from the recorded lines and the model's requests that its situation really came about. If not, it
 // fails with NOT BROUGHT ABOUT, which says nothing about the package. The rest is a comparison with what the driver
 // reported. FRAMES_DIR gets the recorded frames with every id and text replaced.
 //
-// EXPECTED, written before the first run. 0.52.0: every row green. 0.51.0: C5 red with STAYS OPEN; the rest is recorded.
+// EXPECTED, written before the first run. 0.53.0: every row green. 0.51.0: C5 red with STAYS OPEN; the rest is recorded.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

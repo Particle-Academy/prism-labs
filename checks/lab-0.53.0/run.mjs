@@ -1,4 +1,4 @@
-// node checks/lab-0.52.0/run.mjs <group>: the rows of the Lab proof of @particle-academy/prism-acp 0.52.0, on one system and one CLI version.
+// node checks/lab-0.53.0/run.mjs <group>: the rows of the Lab proof of @particle-academy/prism-acp 0.53.0, on one system and one CLI version.
 // What a group expects stands here, written before the first run. A group goes on after a red row and fails at its end.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -8,8 +8,8 @@ import { join, resolve, sep } from 'node:path';
 const here = import.meta.dirname, lab = resolve(here, '..', '..'), run = resolve(lab, '..', 'run'), out = join(run, 'out'), windows = process.platform === 'win32';
 const slash = (path) => path.split(sep).join('/');
 const version = process.env.CLI_VERSION, cli = join(run, 'cli', 'node_modules', '@anthropic-ai', `claude-code-${windows ? 'win32' : 'linux'}-x64`, windows ? 'claude.exe' : 'claude');
-const old = join(run, 'old', 'node_modules', '@particle-academy', 'prism-acp'), pack = join(run, 'pack', 'particle-academy-prism-acp-0.52.0.tgz');
-const PACK_SHA256 = '29c01d94bcdeac25d8a9ed8473088f7a386de94b0f9a288f3d5ede037d01027f';
+const old = join(run, 'old', 'node_modules', '@particle-academy', 'prism-acp'), pack = join(run, 'pack', 'particle-academy-prism-acp-0.53.0.tgz');
+const PACK_SHA256 = '8f68367232f264502ce8c990273a1c661ee541dff2dc6af0a2508aef62493501';
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 const files = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => slash(join(one.parentPath, one.name)).slice(slash(dir).length + 1)).sort();
 /** The files that differ between two folders. */
@@ -34,6 +34,7 @@ function script(name, args, { env = {}, module = 'new', loaded = false, minutes 
 const short = (names) => names.map((name) => name.split(':')[0]).sort().join('; ');
 const B = ['B1 own text', 'B2 both fields empty', 'B3 without the option', ...['default', 'run'].flatMap((lines) => ['open', 'over'].flatMap((when) => ['no', 'yes'].map((answer) => `B4 ${lines} ${when} ${answer}`))), 'B5 no', 'B5 yes', 'B6 made-up value', 'B6 no value', 'B6 real value'];
 const C = ['C1 early', 'C1 late', 'C2 early', 'C2 late', 'C3 taken in', 'C3 waiting', 'C4 command', 'C4 helper', 'C5'];
+const E = ['E1', 'E2', 'E3', 'E4', 'E5 cancelled', 'E5 completes', 'E5 cut', 'E5 refused', 'E6 capable', 'E6 plain'];
 const D = ['D1 after', 'D1 before', 'D2 after', 'D2 before', 'D2 refused'];
 
 /**
@@ -74,7 +75,7 @@ const groups = {
     setup() {
         mkdirSync(out);
         row('packed file sha256', sha(pack), PACK_SHA256);
-        row('files in the packed file', String(files(join(run, 'tarcheck')).length), '108');
+        row('files in the packed file', String(files(join(run, 'tarcheck')).length), '110');
         const cliSums = {
             'win32 2.1.310': 'f9a3920634ae3b961ee92c2eb58d0051f5f8852b120983d0a4f57b6a5efeba61', 'win32 2.1.354': '93abcc68fac0d2ae8fd38ad83a4e87318b899e441faf9ab1403632f380bd874f',
             'linux 2.1.310': 'b73676430af12f97316a798b8371f81d640f90a58bdcb8f3ce56a835bb47df56', 'linux 2.1.354': '90de4f327e39b750d9592f5c5254b398f43b5dbc6faa91dc688b7006966ed7e5',
@@ -109,8 +110,8 @@ const groups = {
     },
     b3() {
         const r = script('b3', [join(here, 'new-rows4.test.mjs')], { loaded: true });
-        row(`b3 0.52.0: green (${r.seconds} s)`, short(r.green), [...B].sort().join('; '));
-        row('b3 0.52.0: red', short(r.red), '');
+        row(`b3 0.53.0: green (${r.seconds} s)`, short(r.green), [...B].sort().join('; '));
+        row('b3 0.53.0: red', short(r.red), '');
     },
     b73() {
         const r = script('b73', [join(here, 'new-rows4.test.mjs')], { module: 'old' }), reds = ['B1 own text', 'B2 both fields empty', 'B4 run open no', 'B4 run open yes', 'B6 made-up value', 'B6 real value'];
@@ -138,8 +139,8 @@ const groups = {
             const r = script(`c-${module}`, [join(here, 'c-rows.test.mjs')], { module, loaded: module === 'new', minutes: 12, env: { FRAMES_DIR: join(out, `frames-${module}`) } });
             console.log(r.text);
             if (module === 'new') {
-                row(`C 0.52.0: green (${r.seconds} s)`, short(r.green), [...C].sort().join('; '));
-                row('C 0.52.0: red', short(r.red), '');
+                row(`C 0.53.0: green (${r.seconds} s)`, short(r.green), [...C].sort().join('; '));
+                row('C 0.53.0: red', short(r.red), '');
             } else {
                 row('C5 0.51.0', r.red.some((name) => name.startsWith('C5')) && /STAYS OPEN: the prompt had not ended 45 seconds/.test(r.text) ? 'red, stays open' : 'other', 'red, stays open');
                 row(`C1 to C4 0.51.0, recorded only (${r.seconds} s)`, `red: ${short(r.red.filter((name) => !name.startsWith('C5')))}`, 'every row ran', r.green.length + r.red.length === C.length);
@@ -149,8 +150,8 @@ const groups = {
     d() {
         const now = script('d-new', [join(here, 'd-rows.test.mjs')], { loaded: true, env: { FRAMES_DIR: join(out, 'frames-d-new') } });
         console.log(now.text);
-        row(`D 0.52.0: green (${now.seconds} s)`, short(now.green), D.join('; '));
-        row('D 0.52.0: red', short(now.red), '');
+        row(`D 0.53.0: green (${now.seconds} s)`, short(now.green), D.join('; '));
+        row('D 0.53.0: red', short(now.red), '');
         const before = script('d-old', [join(here, 'd-rows.test.mjs')], { module: 'old', env: { FRAMES_DIR: join(out, 'frames-d-old') } });
         console.log(before.text);
         row(`D 0.51.0: red (${before.seconds} s)`, short(before.red), 'D1 after; D1 before; D2 after; D2 before');
@@ -158,9 +159,21 @@ const groups = {
         // Red for the right reason, and not because a row did not come about.
         row('D 0.51.0: the cancelled prompt was reported as end_turn', String(before.text.split(/\r?\n/).filter((line) => line.startsWith('ROW-NOTE') && line.endsWith(' first=end_turn')).length), '5');
     },
+    e() {
+        const now = script('e-new', [join(here, 'e-rows.test.mjs')], { loaded: true, env: { FRAMES_DIR: join(out, 'frames-e-new') } });
+        console.log(now.text);
+        row(`E 0.53.0: green (${now.seconds} s)`, short(now.green), E.join('; '));
+        row('E 0.53.0: red', short(now.red), '');
+        const before = script('e-old', [join(here, 'e-rows.test.mjs')], { module: 'old', env: { FRAMES_DIR: join(out, 'frames-e-old') } });
+        console.log(before.text);
+        row(`E 0.51.0: red (${before.seconds} s)`, short(before.red), E.filter((name) => name !== 'E6 plain').join('; '));
+        row('E 0.51.0: green', short(before.green), 'E6 plain');
+        // Red for the right reason, and not because a row did not come about.
+        row('E 0.51.0: rows that did not come about', String(before.text.split('NOT BROUGHT ABOUT').length - 1), '0');
+    },
     last() {
         const dir = slash(join(run, 'new')), logs = readdirSync(out).filter((name) => name.startsWith('loaded-') && !/-A[34][.]log$/.test(name)).sort();
-        row('module lists', logs.join(' '), ['A1', 'A2', 'A5', 'A6', 'b3', 'b5-new-1', 'b5-new-2', 'c-new', 'd-new', 'end200', 'pilot'].map((name) => `loaded-${name}.log`).join(' '));
+        row('module lists', logs.join(' '), ['A1', 'A2', 'A5', 'A6', 'b3', 'b5-new-1', 'b5-new-2', 'c-new', 'd-new', 'e-new', 'end200', 'pilot'].map((name) => `loaded-${name}.log`).join(' '));
         for (const log of logs) {
             const own = readFileSync(join(out, log), 'utf8').trim().split('\n').map((line) => [line.slice(0, 64), line.slice(65).trim()]).filter(([, path]) => path.toLowerCase().startsWith(`${dir.toLowerCase()}/`));
             const other = own.filter(([sum, path]) => sha(join(run, 'tarcheck', path.slice(dir.length + 1))) !== sum);
