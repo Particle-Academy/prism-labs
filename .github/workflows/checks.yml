@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 env:
-  CORE: a53e5291dcbccb779d8924bbaa4181e97cfb6289
+  CORE: 32e8f545d464e4c99883f8c3aaf003fffe38bb69
   MCP: 0c66bbcef37ac19a5d6df33ef4fd0ba72b10fb69
   HUMAN_PLUS: 3a18215c8162dea4f27d8c07a54f5483f3e334f7
   BROWSER: e39e43bd1cd9d55f39d6cb5de26bcb4a01a8a28a
