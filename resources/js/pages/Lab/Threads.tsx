@@ -1,4 +1,4 @@
-import { ContentRenderer } from '@particle-academy/react-fancy';
+import { CHAT_CONTENT_POLICY, ContentRenderer } from '@particle-academy/react-fancy';
 import { Head } from '@inertiajs/react';
 import { useState } from 'react';
 import { KineticFooter, KineticNav } from '../../components/kinetic';
@@ -115,6 +115,7 @@ export default function Threads({ version, threads }: { version: string; threads
                                                         <ContentRenderer
                                                             value={message.text}
                                                             format="markdown"
+                                                            sanitize={CHAT_CONTENT_POLICY}
                                                             className="text-[var(--k-ink-2)]"
                                                         />
                                                     )}
