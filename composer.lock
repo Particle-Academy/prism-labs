@@ -3694,7 +3694,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-agent-docs",
-                "reference": "9cb8a57402cd994551e17a212d913654696f1054"
+                "reference": "8b894fb35463b7135219012a46b84030663d8ad1"
             },
             "require": {
                 "ext-xmlreader": "*",
