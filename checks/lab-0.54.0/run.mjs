@@ -38,6 +38,7 @@ const B = ['B1 own text', 'B2 both fields empty', 'B3 without the option', ...['
 const C = ['C1 early', 'C1 late', 'C2 early', 'C2 late', 'C3 taken in', 'C3 waiting', 'C4 command', 'C4 helper', 'C5'];
 const E = ['E1', 'E2', 'E3', 'E4', 'E5 cancelled', 'E5 completes', 'E5 cut', 'E5 refused', 'E6 capable', 'E6 plain'];
 const F = ['F1 new', 'F1 old', 'F2 new', 'F2 old', 'F3 new', 'F3 old', 'F4 new', 'F4 old'];
+const G = ['G1', 'G2', 'G3', 'G4'];
 const D = ['D1 after', 'D1 before', 'D2 after', 'D2 before', 'D2 refused'];
 
 /**
@@ -193,9 +194,24 @@ const groups = {
         row('F 0.53.0: rows that did not come about', count('NOT BROUGHT ABOUT:'), '0');
         for (const reason of ['/compact was refused', "no notice with Codex's words", 'no notice that Codex has given up']) row(`F 0.53.0: ${reason}`, count(`AssertionError [ERR_ASSERTION]: ${reason}`), '2');
     },
+    g() {
+        const recorded = resolve(lab, '..', 'prism-acp-ts', 'test', 'fixtures');
+        // The agent runs in a process of its own: that one writes down the modules it loads.
+        const now = script('g-new', [join(here, 'g-rows.test.mjs')], { env: { LAB_RECORDED: recorded, G_LOADED: join(out, 'loaded-g-new.log') } });
+        console.log(now.text);
+        row(`G 0.54.0: green (${now.seconds} s)`, short(now.green), G.join('; '));
+        row('G 0.54.0: red', short(now.red), '');
+        const before = script('g-last', [join(here, 'g-rows.test.mjs')], { module: 'last', env: { LAB_RECORDED: recorded } });
+        console.log(before.text);
+        row(`G 0.53.0: red (${before.seconds} s)`, short(before.red), G.join('; '));
+        // Red for the right reason, and not because a row did not come about.
+        const count = (text) => String(before.text.split('failing tests')[1]?.split(text).length - 1);
+        row('G 0.53.0: rows that did not come about', count('NOT BROUGHT ABOUT:'), '0');
+        row('G 0.53.0: no thought chunk names its display', count('AssertionError [ERR_ASSERTION]: no thought chunk names its display'), '4');
+    },
     last() {
         const dir = slash(join(run, 'new')), logs = readdirSync(out).filter((name) => name.startsWith('loaded-') && !/-A[34][.]log$/.test(name)).sort();
-        row('module lists', logs.join(' '), ['A1', 'A2', 'A5', 'A6', 'b3', 'b5-new-1', 'b5-new-2', 'c-new', 'd-new', 'e-new', 'end200', 'f-new', 'pilot'].map((name) => `loaded-${name}.log`).join(' '));
+        row('module lists', logs.join(' '), ['A1', 'A2', 'A5', 'A6', 'b3', 'b5-new-1', 'b5-new-2', 'c-new', 'd-new', 'e-new', 'end200', 'f-new', 'g-new', 'pilot'].map((name) => `loaded-${name}.log`).join(' '));
         for (const log of logs) {
             const own = readFileSync(join(out, log), 'utf8').trim().split('\n').map((line) => [line.slice(0, 64), line.slice(65).trim()]).filter(([, path]) => path.toLowerCase().startsWith(`${dir.toLowerCase()}/`));
             const other = own.filter(([sum, path]) => sha(join(run, 'tarcheck', path.slice(dir.length + 1))) !== sum);

@@ -167,7 +167,10 @@ jobs:
       - name: 10 F1 to F4, the real Codex CLI, its commands and notices and a cancel while it waits, on 0.54.0 and 0.53.0
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node checks/lab-0.54.0/run.mjs f
-      - name: 11 last, every loaded module equals the packed file
+      - name: 11 G1 to G4, the display of Claude's thinking, scripted and recorded turns through the whole agent, on 0.54.0 and 0.53.0
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node checks/lab-0.54.0/run.mjs g
+      - name: 12 last, every loaded module equals the packed file
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node checks/lab-0.54.0/run.mjs last
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
