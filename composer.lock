@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f057986185120bddc78b57d3c629b3b3",
+    "content-hash": "09e2242052e219c02a3fe03476464b5f",
     "packages": [
         {
             "name": "brick/math",
@@ -529,16 +529,16 @@
         },
         {
             "name": "egulias/email-validator",
-            "version": "4.0.5",
+            "version": "4.0.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/egulias/EmailValidator.git",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102"
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/9bef884e12278a7b89b64adbfb9379c021d3c102",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102",
+                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
                 "shasum": ""
             },
             "require": {
@@ -584,7 +584,7 @@
             ],
             "support": {
                 "issues": "https://github.com/egulias/EmailValidator/issues",
-                "source": "https://github.com/egulias/EmailValidator/tree/4.0.5"
+                "source": "https://github.com/egulias/EmailValidator/tree/4.0.7"
             },
             "funding": [
                 {
@@ -592,8 +592,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-22T16:52:20+00:00",
-            "published-time": "2026-11-22T22:05:57+00:00"
+            "time": "2026-12-28T15:37:14+00:00",
+            "published-time": "2026-12-28T15:38:22+00:00"
         },
         {
             "name": "fruitcake/php-cors",
@@ -1694,16 +1694,16 @@
         },
         {
             "name": "league/commonmark",
-            "version": "2.11.1",
+            "version": "2.12.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/thephpleague/commonmark.git",
-                "reference": "8e4f42619bc20a38add5d6b901420d5fea19b98d"
+                "reference": "debac104e997bfb9b4fa1d259ad0017fa71df393"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/8e4f42619bc20a38add5d6b901420d5fea19b98d",
-                "reference": "8e4f42619bc20a38add5d6b901420d5fea19b98d",
+                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/debac104e997bfb9b4fa1d259ad0017fa71df393",
+                "reference": "debac104e997bfb9b4fa1d259ad0017fa71df393",
                 "shasum": ""
             },
             "require": {
@@ -1740,7 +1740,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "2.12-dev"
+                    "dev-main": "2.13-dev"
                 }
             },
             "autoload": {
@@ -1793,8 +1793,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-22T01:44:06+00:00",
-            "published-time": "2026-12-22T01:50:10+00:00"
+            "time": "2026-12-30T00:21:53+00:00",
+            "published-time": "2026-12-30T00:29:10+00:00"
         },
         {
             "name": "league/config",
@@ -2410,16 +2410,16 @@
         },
         {
             "name": "nesbot/carbon",
-            "version": "3.15.2",
+            "version": "3.17.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/CarbonPHP/carbon.git",
-                "reference": "43b160763c066ffa86450b215fde6253e5c866b1"
+                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1",
-                "reference": "43b160763c066ffa86450b215fde6253e5c866b1",
+                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/05dde16e4a413e72ac500454b4890fb5e4c27057",
+                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057",
                 "shasum": ""
             },
             "require": {
@@ -2506,14 +2506,10 @@
                 {
                     "url": "https://opencollective.com/Carbon#sponsor",
                     "type": "opencollective"
-                },
-                {
-                    "url": "https://tidelift.com/subscription/pkg/packagist-nesbot-carbon?utm_source=packagist-nesbot-carbon&utm_medium=referral&utm_campaign=readme",
-                    "type": "tidelift"
                 }
             ],
-            "time": "2026-12-02T10:25:43+00:00",
-            "published-time": "2026-12-02T10:36:48+00:00"
+            "time": "2026-12-26T11:48:04+00:00",
+            "published-time": "2026-12-26T11:58:22+00:00"
         },
         {
             "name": "nette/schema",
@@ -2585,16 +2581,16 @@
         },
         {
             "name": "nette/utils",
-            "version": "v4.1.6",
+            "version": "v4.1.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nette/utils.git",
-                "reference": "6bf24518accf32cf845bca305e0b92078700fd01"
+                "reference": "08d394957db169a7295fcd455f63af200721610d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nette/utils/zipball/6bf24518accf32cf845bca305e0b92078700fd01",
-                "reference": "6bf24518accf32cf845bca305e0b92078700fd01",
+                "url": "https://api.github.com/repos/nette/utils/zipball/08d394957db169a7295fcd455f63af200721610d",
+                "reference": "08d394957db169a7295fcd455f63af200721610d",
                 "shasum": ""
             },
             "require": {
@@ -2644,36 +2640,29 @@
                 {
                     "name": "David Grudl",
                     "homepage": "https://davidgrudl.com"
-                },
-                {
-                    "name": "Nette Community",
-                    "homepage": "https://nette.org/contributors"
                 }
             ],
-            "description": "🛠  Nette Utils: lightweight utilities for string & array manipulation, image handling, safe JSON encoding/decoding, validation, slug or strong password generating etc.",
-            "homepage": "https://nette.org",
+            "description": "🛠 Nette Utils: small, well-tested helpers you would otherwise write yourself. Strings and arrays with UTF-8 in mind, safe JSON, images, validators, the file system and more.",
+            "homepage": "https://doc.nette.org/utils",
             "keywords": [
-                "array",
-                "core",
-                "datetime",
+                "arrays",
+                "filesystem",
+                "helpers",
                 "images",
                 "json",
                 "nette",
-                "paginator",
-                "password",
-                "slugify",
-                "string",
-                "unicode",
+                "slug",
+                "strings",
                 "utf-8",
-                "utility",
+                "utilities",
                 "validation"
             ],
             "support": {
                 "issues": "https://github.com/nette/utils/issues",
-                "source": "https://github.com/nette/utils/tree/v4.1.6"
+                "source": "https://github.com/nette/utils/tree/v4.1.7"
             },
-            "time": "2026-10-20T17:07:56+00:00",
-            "published-time": "2026-10-20T17:48:30+00:00"
+            "time": "2026-12-26T19:58:23+00:00",
+            "published-time": "2026-12-26T20:01:47+00:00"
         },
         {
             "name": "nikic/php-parser",
@@ -3378,16 +3367,16 @@
         },
         {
             "name": "particle-academy/fancy-flow-php",
-            "version": "v0.67.0",
+            "version": "v0.67.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Particle-Academy/fancy-flow-php.git",
-                "reference": "8587a7ec92697bbd8a02e280b8ee4b3999788e8e"
+                "reference": "3dc8adcd71c7b489e8d67c9c7e7520ac368bd6b2"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Particle-Academy/fancy-flow-php/zipball/8587a7ec92697bbd8a02e280b8ee4b3999788e8e",
-                "reference": "8587a7ec92697bbd8a02e280b8ee4b3999788e8e",
+                "url": "https://api.github.com/repos/Particle-Academy/fancy-flow-php/zipball/3dc8adcd71c7b489e8d67c9c7e7520ac368bd6b2",
+                "reference": "3dc8adcd71c7b489e8d67c9c7e7520ac368bd6b2",
                 "shasum": ""
             },
             "require": {
@@ -3398,9 +3387,9 @@
                 "laravel/framework": "<13.0"
             },
             "require-dev": {
-                "laravel/ai": "^0.9",
+                "laravel/ai": "^1.2.4",
                 "laravel/framework": "^13.0",
-                "particle-academy/fancy-conformance": "0.62",
+                "particle-academy/fancy-conformance": "^0.64.0",
                 "particle-academy/prism": ">=0.114 <1.0",
                 "pestphp/pest": "^5.0"
             },
@@ -3452,8 +3441,8 @@
                 "issues": "https://github.com/Particle-Academy/fancy-flow-php/issues",
                 "source": "https://github.com/Particle-Academy/fancy-flow-php"
             },
-            "time": "2026-11-27T01:39:17+00:00",
-            "published-time": "2026-11-27T18:22:17+00:00"
+            "time": "2026-12-25T06:30:11+00:00",
+            "published-time": "2026-12-25T19:49:57+00:00"
         },
         {
             "name": "particle-academy/last-word",
@@ -3524,7 +3513,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism",
-                "reference": "6779e6cd3964cd2c7ed02d717137325c6f1a90a3"
+                "reference": "a4721b61ec5f365c341e2122c9111b9deb7ed802"
             },
             "require": {
                 "ext-fileinfo": "*",
@@ -3540,7 +3529,11 @@
                 "symfony/polyfill-php83": "^1.32"
             },
             "conflict": {
-                "guzzlehttp/guzzle": "<7.19.1 || >=8.0 <8.8.1"
+                "guzzlehttp/guzzle": "<7.19.1 || >=8.0 <8.8.1",
+                "particle-academy/prism-browser": "<0.5.0",
+                "particle-academy/prism-harness": "<0.26.12",
+                "particle-academy/prism-human-plus": "<0.7.0",
+                "particle-academy/prism-mcp": "<0.4.0"
             },
             "replace": {
                 "prism-php/prism": "self.version"
@@ -3558,7 +3551,7 @@
                 "rector/rector": "2.3.3"
             },
             "suggest": {
-                "ext-curl": "Required by Media::fetchPublicUrlContent(), which refuses to fetch without it (libcurl 7.34.0 or later with SSL on Guzzle 8, 7.21.2 or later on Guzzle 7).",
+                "ext-curl": "Required by Media::fetchPublicUrlContent(), which refuses to fetch without it (libcurl 7.59.0 or later, with SSL on Guzzle 8).",
                 "laravel/mcp": "Required to expose Prism tools through a Laravel MCP server (LaravelMcpTool)."
             },
             "type": "library",
@@ -3624,11 +3617,16 @@
             ],
             "authors": [
                 {
-                    "name": "TJ Miller",
-                    "email": "hello@echolabs.dev"
+                    "name": "TJ Miller"
                 }
             ],
             "description": "A powerful Laravel package for integrating Large Language Models (LLMs) into your applications. Actively maintained fork of prism-php/prism.",
+            "support": {
+                "docs": "https://ai.particle.academy/docs",
+                "issues": "https://github.com/Particle-Academy/prism/issues",
+                "security": "https://github.com/Particle-Academy/prism/security/advisories/new",
+                "source": "https://github.com/Particle-Academy/prism"
+            },
             "transport-options": {
                 "symlink": true,
                 "relative": true
@@ -3696,7 +3694,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-agent-docs",
-                "reference": "9cb8a57402cd994551e17a212d913654696f1054"
+                "reference": "8b894fb35463b7135219012a46b84030663d8ad1"
             },
             "require": {
                 "ext-xmlreader": "*",
@@ -3780,7 +3778,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-browser",
-                "reference": "28a03e59217ee25d63089b201bd15edfa272784b"
+                "reference": "e39e43bd1cd9d55f39d6cb5de26bcb4a01a8a28a"
             },
             "require": {
                 "ext-filter": "*",
@@ -3788,7 +3786,7 @@
                 "ext-mbstring": "*",
                 "guzzlehttp/guzzle": "^7.8.2|^8.0",
                 "laravel/framework": "^12.69.0|^13.30.0",
-                "particle-academy/prism": ">=0.114 <1.0",
+                "particle-academy/prism": ">=0.157 <1.0",
                 "php": "^8.2",
                 "symfony/process": "^7.2|^8.0"
             },
@@ -3845,12 +3843,12 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-harness",
-                "reference": "0965ac48b63d4785f71308a721afd2cb376c281b"
+                "reference": "66e7aab45680b8adaddd7fce9af5483871670678"
             },
             "require": {
                 "ext-mbstring": "*",
                 "laravel/framework": "^12.69.0|^13.30.0",
-                "particle-academy/prism": "^0.156",
+                "particle-academy/prism": "^0.157",
                 "php": "^8.2"
             },
             "require-dev": {
@@ -3921,16 +3919,18 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-human-plus",
-                "reference": "350adbbbbd66b51b8f71e81c8d8dd985b0334926"
+                "reference": "b0a60d4de54bc6bfc11d6525acab7e319632d2d1"
             },
             "require": {
                 "ext-curl": "*",
                 "ext-filter": "*",
                 "ext-json": "*",
                 "ext-mbstring": "*",
-                "guzzlehttp/guzzle": "^7.9|^8.0",
+                "guzzlehttp/guzzle": "^7.19.1|^8.8.1",
+                "guzzlehttp/promises": "^2.6.2|^3.2",
+                "guzzlehttp/psr7": "^2.13.8|^3.6.2",
                 "laravel/framework": "^12.69.0|^13.30.0",
-                "particle-academy/prism": ">=0.114 <1.0",
+                "particle-academy/prism": ">=0.157 <1.0",
                 "php": "^8.2",
                 "psr/http-message": "^1.1|^2.0"
             },
@@ -3987,14 +3987,14 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-mcp",
-                "reference": "3a02cdc9fc18d0d9b87fca17d51b9d9dc0104d72"
+                "reference": "0c66bbcef37ac19a5d6df33ef4fd0ba72b10fb69"
             },
             "require": {
                 "ext-json": "*",
                 "ext-mbstring": "*",
                 "guzzlehttp/guzzle": "^7.8.2|^8.0",
                 "laravel/framework": "^12.69.0|^13.30.0",
-                "particle-academy/prism": ">=0.114 <1.0",
+                "particle-academy/prism": ">=0.157 <1.0",
                 "php": "^8.2",
                 "symfony/console": "^7.2|^8.0"
             },
@@ -11690,8 +11690,8 @@
         {
             "package": "particle-academy/prism",
             "version": "dev-main",
-            "alias": "0.156.2",
-            "alias_normalized": "0.156.2.0"
+            "alias": "0.157.0",
+            "alias_normalized": "0.157.0.0"
         },
         {
             "package": "particle-academy/prism-agent-docs",
@@ -11702,26 +11702,26 @@
         {
             "package": "particle-academy/prism-browser",
             "version": "dev-main",
-            "alias": "0.4.3",
-            "alias_normalized": "0.4.3.0"
+            "alias": "0.5.0",
+            "alias_normalized": "0.5.0.0"
         },
         {
             "package": "particle-academy/prism-harness",
             "version": "dev-main",
-            "alias": "0.26.11",
-            "alias_normalized": "0.26.11.0"
+            "alias": "0.26.13",
+            "alias_normalized": "0.26.13.0"
         },
         {
             "package": "particle-academy/prism-human-plus",
             "version": "dev-main",
-            "alias": "0.6.0",
-            "alias_normalized": "0.6.0.0"
+            "alias": "0.7.0",
+            "alias_normalized": "0.7.0.0"
         },
         {
             "package": "particle-academy/prism-mcp",
             "version": "dev-main",
-            "alias": "0.3.1",
-            "alias_normalized": "0.3.1.0"
+            "alias": "0.4.0",
+            "alias_normalized": "0.4.0.0"
         },
         {
             "package": "particle-academy/prism-opentelemetry",
