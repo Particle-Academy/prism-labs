@@ -64,9 +64,10 @@ verdicts.
 - **A queued probe shows nothing immediately.** That is correct. You get a flash
   message; the row appears on reload. A probe drives a full multi-turn
   conversation against a live provider.
-- **The Lab serialises requests.** It is served single-threaded, so while
-  something slow is running, everything else waits. If a page feels frozen,
-  something is probably running.
+- **A few slow requests can hold up every page.** The Lab has a small number of
+  web workers, and a request that calls a provider directly, such as a run on
+  `/lab/tests`, holds one until it finishes. If every page feels frozen, slow
+  requests are probably holding all of them.
 - **Approvals are real.** `workspace_delete` in a benchmark lane needs a human.
   Nothing else in a lane does, because gating everything is how a gate stops
   being read.

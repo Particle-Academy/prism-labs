@@ -122,10 +122,15 @@ composer test        # config:clear, then artisan test
 npm run build        # CI builds the front end; a type error here fails the job
 ```
 
-CI runs `tests`, `formatting` and `build`. There is no live-provider job and
-there should not be one.
+CI runs `tests`, `formatting` and `build`. None of them calls a live provider,
+and none should. Exactly two other workflows do, and neither runs the Lab.
 
-**One owner-approved exception, and it does not run the Lab:**
+**The first is `prism-ts-providers.yml`.** It proves a packed prism-ts tarball
+against Anthropic and OpenAI, on a dispatch or on a pull request that changes
+the workflow, its scenario, `scripts/dogfood-dependencies.mjs` or
+`dogfood-candidate-pins.json`. Such a pull request spends money.
+
+**The second needs an owner approval for each run:**
 `harness-bench.yml` (G-393) runs industry benchmarks (Terminal-Bench through
 Harbor, τ²-bench) against prism-harness on GitHub-hosted runners, with the
 bench-only keys `ANTHROPIC_API_KEY_BENCH` and `OPENAI_API_KEY_BENCH`, which

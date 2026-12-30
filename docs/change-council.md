@@ -1,6 +1,6 @@
 # Prism's change council
 
-The Lab hosts its own `particle-academy/change-council` 0.7.1 ledger at `/council`. It stays local and private. Source integration does not provision or serve the Lab; access refuses until the supported dedicated database cutover and owner configuration.
+The Lab hosts its own `particle-academy/change-council` ledger at `/council`; the installed version is in `composer.lock`. It stays local and private. Source integration does not provision or serve the Lab; access refuses until the supported dedicated database cutover and owner configuration.
 
 ## Owner
 
