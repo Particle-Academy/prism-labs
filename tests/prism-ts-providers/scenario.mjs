@@ -1,6 +1,7 @@
 // --- Network guard: installed before anything else is loaded ---------------------------------------------------
-// The packed package reaches the network only through fetch. fetch is limited to the origins this run allows, and the
-// http/https client modules are blocked outright. In --loopback, a socket may also only connect to the loopback fake.
+// The packed package reaches the network through fetch and, for a guarded media fetch, through Node's own http client.
+// So the guard sits in two places: fetch is limited to the origins this run allows, and below every client a socket may
+// only connect to the host and port of those origins. In --loopback that is the loopback fake alone.
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
@@ -13,6 +14,7 @@ if (MODE === '--live' && process.env.GITHUB_ACTIONS !== 'true') throw new Error(
 const LIVE_ORIGINS = ['https://api.anthropic.com', 'https://api.openai.com'];
 const allowedOrigins = new Set(MODE === '--live' ? LIVE_ORIGINS : []);
 const blocked = [];
+let letThrough = 0;
 const realFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => {
     const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
@@ -20,31 +22,37 @@ globalThis.fetch = (input, init) => {
         blocked.push(url.origin);
         return Promise.reject(new Error(`The network guard refused ${url.origin}.`));
     }
+    letThrough += 1;
     return realFetch(input, init);
 };
-for (const module of [http, https]) {
-    for (const name of ['request', 'get']) module[name] = () => { blocked.push(`node:${name}`); throw new Error('The network guard refused a node:http(s) request.'); };
+const connect = net.Socket.prototype.connect;
+net.Socket.prototype.connect = function guardedConnect(...args) {
+    // Node's own clients hand their arguments over as one list; a direct caller gives options, or a port and a host.
+    const given = Array.isArray(args[0]) ? args[0][0] : args[0];
+    const options = typeof given === 'object' && given !== null ? given : { port: given, host: typeof args[1] === 'string' ? args[1] : undefined };
+    const target = options.path ? `pipe ${options.path}` : `${options.host ?? 'localhost'}:${options.port}`;
+    const allowed = [...allowedOrigins].map(origin => new URL(origin)).map(url => `${url.hostname}:${url.port || (url.protocol === 'https:' ? 443 : 80)}`);
+    if (!allowed.includes(target)) {
+        blocked.push(`socket ${target}`);
+        throw new Error(`The network guard refused a socket to ${target}.`);
+    }
+    return connect.apply(this, args);
+};
+// Prove the guard is live before trusting it: each refusal recorded must be exactly the probe's own.
+async function mustBlock(name, attempt, expected) {
+    try {
+        await attempt();
+    } catch {
+        // expected: the guard is live
+    }
+    if (blocked.length !== 1 || !expected.includes(blocked[0])) throw new Error(`The network guard is not live for ${name}: ${JSON.stringify(blocked)}`);
+    blocked.length = 0;
 }
-if (MODE === '--loopback') {
-    const connect = net.Socket.prototype.connect;
-    net.Socket.prototype.connect = function guardedConnect(...args) {
-        const options = typeof args[0] === 'object' && args[0] !== null ? args[0] : { port: args[0], host: args[1] };
-        if (options.path === undefined && !['127.0.0.1', '::1', 'localhost'].includes(options.host ?? 'localhost')) {
-            blocked.push(`socket ${options.host}`);
-            throw new Error('The network guard refused a non-loopback socket.');
-        }
-        return connect.apply(this, args);
-    };
-}
-// Prove the guard is live before trusting it: the one refusal recorded must be exactly the probe's origin.
-const probe = new URL('https://example.com/');
-try {
-    await globalThis.fetch(probe.href);
-} catch {
-    // expected: the guard is live
-}
-if (blocked.length !== 1 || blocked[0] !== probe.origin) throw new Error('The network guard is not live.');
-blocked.length = 0;
+const get = (module, url) => new Promise((done, failed) => { module.get(url, done).on('error', failed); });
+await mustBlock('fetch', () => globalThis.fetch('https://example.com/'), ['https://example.com']);
+await mustBlock('node:http', () => get(http, 'http://example.com/'), ['socket example.com:80']);
+await mustBlock('node:https', () => get(https, 'https://example.com/'), ['socket example.com:443']);
+await mustBlock('node:net', () => net.connect(80, '93.184.216.34'), ['socket 93.184.216.34:80']);
 
 // --- The package, resolved by name from the consumer project, from an installed tarball -----------------------
 // Lab consumer scenario for @particle-academy/prism (prism-ts), the TypeScript port of Prism core.
@@ -57,8 +65,9 @@ blocked.length = 0;
 //   d. the history replayed in a NEW request, which the provider must accept (HTTP 200) and answer with the tool's result.
 // The OpenAI stream case is the G-432 case: a streamed call has no result id. The text cases store the provider's
 // content the way this package stores a turn's replay state, WITHOUT the tool calls, which is the G-416 case.
-// Two controls run first: a tool result with no call before it must be REFUSED by the provider, or nothing here could
-// tell a broken pairing from a working one.
+// Two controls run first: a tool result with no call before it must be REFUSED by the package, by name and before any
+// request is sent. In --loopback the fake must also refuse the same result when it is sent past the package, or nothing
+// here could tell a broken pairing from a working one.
 import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,13 +90,16 @@ console.log(`Mode: ${MODE === '--live' ? 'live providers' : 'loopback fake provi
 
 const prism = await import(PACKAGE);
 const {
-    AssistantMessage, ErrorEvent, Prism, PrismError, StreamEndEvent, TextDeltaEvent, Tool, ToolCall, ToolCallEvent, ToolChoice,
+    AssistantMessage, ErrorEvent, Image, Prism, PrismError, StreamEndEvent, TextDeltaEvent, Tool, ToolCall, ToolCallEvent, ToolChoice,
     ToolResult, ToolResultMessage, UserMessage, fetchStreamTransport, fetchTransport, messageFromObject,
 } = prism;
-for (const [name, value] of Object.entries({ AssistantMessage, ErrorEvent, Prism, PrismError, StreamEndEvent, TextDeltaEvent, Tool, ToolCall, ToolCallEvent, ToolResult, ToolResultMessage, UserMessage, fetchStreamTransport, fetchTransport, messageFromObject })) {
+for (const [name, value] of Object.entries({ AssistantMessage, ErrorEvent, Image, Prism, PrismError, StreamEndEvent, TextDeltaEvent, Tool, ToolCall, ToolCallEvent, ToolResult, ToolResultMessage, UserMessage, fetchStreamTransport, fetchTransport, messageFromObject })) {
     if (typeof value !== 'function') throw new Error(`${PACKAGE} does not export ${name}.`);
 }
 if (ToolChoice?.Any === undefined) throw new Error(`${PACKAGE} does not export ToolChoice.Any.`);
+
+// The package's own guarded media fetch, whichever client it uses, must meet the guard too.
+await mustBlock('fetchPublic()', () => Image.fromUrl('http://93.184.216.34/x').fetchPublic(), ['http://93.184.216.34', 'socket 93.184.216.34:80']);
 
 // --- Endpoints and models ---------------------------------------------------------------------------------------
 // Small, current models: the two the Lab's own provider request-shape check uses (app/Lab/ProviderFollowupPlan.php).
@@ -220,10 +232,17 @@ const digits = text => text.replace(/[\s,._]/g, '');
 const short = text => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
 const describe = error => (error instanceof PrismError ? `PrismError ${error.code}${error.httpStatus ? ` (HTTP ${error.httpStatus})` : ''}: ${short(String(error.message))}` : short(String(error?.message ?? error)));
 
-/** The control: a tool result with no call before it. The provider must refuse it with a 400, or this lane proves nothing. */
+/** A request with a tool result and no call, as it would go out if nothing stopped it. */
+const UNPAIRED = Object.freeze({
+    anthropic: { path: '/v1/messages', headers: { 'x-api-key': 'loopback-not-a-key', 'anthropic-version': '2023-06-01' }, body: { model: MODELS.anthropic, max_tokens: 1, tools: [{ name: 'add', input_schema: { type: 'object' } }], messages: [{ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_lab_unpaired', content: SUM }] }] } },
+    openai: { path: '/v1/responses', headers: { authorization: 'Bearer loopback-not-a-key' }, body: { model: MODELS.openai, input: [{ type: 'function_call_output', call_id: 'call_lab_unpaired', output: SUM }] } },
+});
+
+/** The control: a tool result with no call before it. The package must refuse it by name, and nothing may be sent. */
 async function control(provider) {
     const rec = recorder();
-    const result = { case: `${provider} control: an unpaired tool result is refused`, provider, mode: 'text', model: MODELS[provider] };
+    const result = { case: `${provider} control: an unpaired tool result is refused before sending`, provider, mode: 'text', model: MODELS[provider] };
+    const before = { letThrough, arrived: fake?.requests.length ?? 0 };
     try {
         let refused = null;
         try {
@@ -234,9 +253,15 @@ async function control(provider) {
         } catch (error) {
             refused = error;
         }
-        must(refused instanceof PrismError, `the provider accepted a tool result with no call (${describe(refused)})`);
-        must(rec.calls.length === 1 && rec.calls[0].status === 400, `expected HTTP 400, got ${rec.calls.map(call => call.status).join(', ') || 'no request'} (${describe(refused)})`);
-        return { ...result, statuses: [400], exchanges: exchanges(rec), pass: true, detail: describe(refused) };
+        must(refused instanceof PrismError && refused.code === 'unresolved_tool_result', `expected PrismError unresolved_tool_result, got ${refused === null ? 'a response' : describe(refused)}`);
+        must(rec.calls.length === 0 && letThrough === before.letThrough, `a request was sent (HTTP ${rec.calls.map(call => call.status).join(', ') || 'none recorded'})`);
+        if (fake !== null) {
+            must(fake.requests.length === before.arrived, 'a request reached the loopback server');
+            const { path, headers, body } = UNPAIRED[provider];
+            const answer = await globalThis.fetch(`${fake.origin}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+            must(answer.status === 400 && fake.requests.length === before.arrived + 1, `the fake answered the unpaired result with HTTP ${answer.status}, not 400`);
+        }
+        return { ...result, statuses: [], exchanges: [], pass: true, detail: describe(refused) };
     } catch (error) {
         return { ...result, statuses: rec.calls.map(call => call.status), exchanges: exchanges(rec), pass: false, error: describe(error) };
     }

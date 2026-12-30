@@ -329,8 +329,15 @@ tool. The call is answered, the history is persisted with `toObject()` and
 in a new request. That request must return HTTP 200 and the sum. The text cases
 store the provider content without its tool calls, as the package stores a
 turn's replay state (G-416). The OpenAI stream case is a call with no result id
-(G-432). First, a control per provider sends a tool result with no call, which
-the provider must refuse with a 400.
+(G-432). First, a control per provider gives the package a tool result with no
+call. The package must refuse it with `unresolved_tool_result`, and no request
+may be sent. On loopback the same result is then sent past the package, and the
+fake must refuse it with a 400.
+
+A network guard is installed before the package is loaded. It limits `fetch` to
+the allowed origins and, below every client, sockets to the host and port of
+those origins. The scenario first proves that the guard stops `fetch`,
+`node:http`, `node:https`, `node:net` and the package's own `fetchPublic()`.
 
 `loopback` runs against `tests/prism-ts-providers/fake-providers.mjs`, which
 refuses an unpaired call or result the way the providers do; it needs no key and
