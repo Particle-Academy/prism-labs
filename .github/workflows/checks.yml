@@ -1,0 +1,255 @@
+name: Checks
+
+# The suites of the Lab with packages that are not published yet, each taken
+# from one commit. The versions beside them stand in composer.json. No secret is
+# used here, and the suite runs without a network.
+#
+# A new commit of a package is one changed line in `env`.
+
+on:
+  push:
+    branches: ["checks/core-0.157.1-2"]
+
+permissions:
+  contents: read
+
+env:
+  CORE: ca7ec8e215fabe7185e04fcabc3f84197253ae3f
+  MCP: 0c66bbcef37ac19a5d6df33ef4fd0ba72b10fb69
+  HUMAN_PLUS: b0a60d4de54bc6bfc11d6525acab7e319632d2d1
+  BROWSER: e39e43bd1cd9d55f39d6cb5de26bcb4a01a8a28a
+  HARNESS: 486118f9b239d6b9d4190f8e80904c601d7850c8
+
+jobs:
+  suite:
+    name: Lab suite (${{ matrix.resolution }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      native-cost-postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: prism_ci_cost
+          POSTGRES_PASSWORD: g246-ci-only
+          POSTGRES_DB: postgres
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U prism_ci_cost -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    strategy:
+      fail-fast: false
+      matrix:
+        resolution: [locked, current]
+    env:
+      APP_ENV: testing
+      # A fixed value for the tests, no secret.
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+    defaults:
+      run:
+        working-directory: prism-labs
+    steps:
+      - name: Checkout the Lab
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: prism-labs
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.4"
+          extensions: dom, curl, libxml, mbstring, intl, zip, fileinfo, sqlite3, pdo_sqlite, pdo_pgsql, sodium
+          coverage: none
+
+      - name: Take every package the Lab uses from its commit
+        shell: bash
+        run: &take |
+          while read -r name commit; do
+            [ -n "$name" ] || continue
+            git init -q -b main "../$name"
+            git -C "../$name" fetch -q --depth 1 "https://github.com/Particle-Academy/$name.git" "$commit"
+            git -C "../$name" checkout -q -B main FETCH_HEAD
+            [ "$(git -C "../$name" rev-parse HEAD)" = "$commit" ]
+            echo "$name $commit"
+          done <<LIST
+          prism $CORE
+          prism-mcp $MCP
+          prism-human-plus $HUMAN_PLUS
+          prism-browser $BROWSER
+          prism-harness $HARNESS
+          prism-workspace c73bd4c50f5d194c12428c73ca5ac1604fca49e3
+          prism-opentelemetry f4b520966d1598827001e7be385e74f01cc81a90
+          prism-perplexity 5a35b2cf6ce954f49c14b37aa38d080d105569cf
+          prism-agent-docs 8b894fb35463b7135219012a46b84030663d8ad1
+          prism-acp 91388767fcc295508d8a809f9bdc44afbdfa11b3
+          LIST
+
+      # Locked: everything else as composer.lock says. Current: all of it as new
+      # as the constraints allow.
+      - name: Install dependencies
+        shell: bash
+        env:
+          RESOLUTION: ${{ matrix.resolution }}
+        run: &install |
+          mine=(particle-academy/prism particle-academy/prism-mcp particle-academy/prism-human-plus particle-academy/prism-browser
+            particle-academy/prism-harness particle-academy/prism-workspace particle-academy/prism-opentelemetry
+            particle-academy/prism-perplexity particle-academy/prism-agent-docs)
+          if [ "${RESOLUTION:-locked}" = current ]; then mine=(); fi
+          composer update "${mine[@]}" --with-all-dependencies --no-interaction --no-progress
+          for name in prism prism-mcp prism-human-plus prism-browser prism-harness; do
+            cmp "vendor/particle-academy/$name/composer.json" "../$name/composer.json"
+            diff -r -x .gitkeep "vendor/particle-academy/$name/src" "../$name/src"
+          done
+          composer show 'particle-academy/*'
+          cp .env.example .env
+
+      - name: Prepare a shell without a network
+        run: |
+          cat > "$RUNNER_TEMP/offline" <<'SH'
+          #!/bin/bash
+          # Runs a command as this user, with these variables, in a network of its own that has the loopback interface only.
+          export -p > "$RUNNER_TEMP/offline.env"
+          exec sudo unshare --net -- /bin/bash -c 'ip link set lo up; user=$1; shift; exec sudo -u "$user" /bin/bash -c ". \"\$1\"; shift; exec \"\$@\"" offline "$@"' offline "$(id -un)" "$RUNNER_TEMP/offline.env" "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/offline"
+          curl -fsS --max-time 20 -o /dev/null https://repo.packagist.org/packages.json
+          if "$RUNNER_TEMP/offline" curl -sS --max-time 20 -o /dev/null https://repo.packagist.org/packages.json; then
+            echo "::error::The shell for the tests reaches the network."
+            exit 1
+          fi
+          export OFFLINE_PROBE="one two"
+          [ "$("$RUNNER_TEMP/offline" bash -c 'echo "$OFFLINE_PROBE,$CORE,$HOME,$(id -un),$1"' x "three four")" = "one two,$CORE,$HOME,$(id -un),three four" ]
+          "$RUNNER_TEMP/offline" php -r '$s = stream_socket_server("tcp://127.0.0.1:0"); exit($s && stream_socket_client("tcp://".stream_socket_get_name($s, false)) ? 0 : 1);'
+          echo "The tests reach this machine only."
+
+      - name: Execute the suite
+        run: |
+          "$RUNNER_TEMP/offline" php artisan config:clear --ansi
+          code=0
+          "$RUNNER_TEMP/offline" php artisan test --log-junit "$RUNNER_TEMP/lab.xml" || code=$?
+          echo "exit code $code"
+          echo "$code" > "$RUNNER_TEMP/lab.code"
+
+      # Four tests of this Lab commit are written for features of the harness
+      # that no release has yet. They are red, and nothing else is.
+      - name: Compare the result with the expected one
+        shell: python
+        run: |
+          import os, re, sys, xml.etree.ElementTree as ET
+          expected = {
+              'LiveLaneAuthorityTest: input beyond the reservation is charged in full and stops the run',
+              'ConversationBoundaryTest: a voice turn that stays blank keeps null audio',
+              'OverseerVoiceTest: a blank turn the continuation recovers is spoken',
+              'OverseerVoiceTest: a turn that stays blank answers without audio',
+          }
+          # They ask for Windows.
+          not_here = {
+              'AcpHostEnvironmentTest: actual native cli does not receive host only names or synthetic values with data set "Claude"',
+              'AcpHostEnvironmentTest: actual native cli does not receive host only names or synthetic values with data set "Codex"',
+              'AcpTurnTest: a future tool is denied by the lab through the actual hook',
+              'AcpTurnTest: a turn runs through the php agent and its tree is gone afterwards',
+              'AcpTurnTest: codex runs the published agent and keeps replayed history out of the new answer',
+              'AcpTurnTest: continuing a conversation resumes it through session load',
+              'AcpTurnTest: invalid effective mcp configuration refuses the turn without leaking it',
+              'AcpTurnTest: native codex approval is declined',
+          }
+          temp = os.environ['RUNNER_TEMP']
+          cases = list(ET.parse(temp + '/lab.xml').getroot().iter('testcase'))
+
+          # The report writes a name as the method or as a sentence.
+          def name(case):
+              group = re.split(r'[^A-Za-z0-9_]+', case.get('class') or case.get('classname') or '?')[-1]
+              words = re.sub(r'^test_', '', case.get('name') or '?').replace('_', ' ')
+              return group + ': ' + words[:1].lower() + words[1:]
+
+          red = {name(case) for case in cases if case.find('failure') is not None or case.find('error') is not None}
+          skipped = sorted(name(case) for case in cases if case.find('skipped') is not None)
+          code = open(temp + '/lab.code').read().strip()
+          print(f'{len(cases)} cases, {len(red)} red, {len(skipped)} skipped, exit code {code}')
+          for one in sorted(red):
+              print('red     ', one, '' if one in expected else '  NOT EXPECTED')
+          for case in cases:
+              if name(case) not in expected:
+                  for bad in [*case.findall('failure'), *case.findall('error')]:
+                      print('---', name(case))
+                      print((bad.text or bad.get('message') or '')[:4000])
+          for one in sorted(expected - red):
+              print('missing ', one)
+          for one in skipped:
+              print('skipped ', one)
+          sys.exit(0 if red == expected and len(cases) == 1230 and skipped == sorted(not_here) and code in ('1', '2') else 1)
+
+      - name: Exercise the required dogfood paths explicitly
+        if: ${{ !cancelled() }}
+        run: '"$RUNNER_TEMP/offline" vendor/bin/pest --group dogfood --fail-on-empty-test-suite'
+
+      # Both start their own database on the service of this job.
+      - name: Shared cost accounting on a disposable PostgreSQL database
+        if: ${{ !cancelled() }}
+        env: &postgres
+          G246_CI_DISPOSABLE_POSTGRES: "1"
+          G246_PG_PORT: "5432"
+        run: php tests/fixtures/authority/postgres-cost.php
+
+      - name: Full PostgreSQL migration cycle and duplicate admission
+        if: ${{ !cancelled() }}
+        env: *postgres
+        run: php tests/fixtures/authority/postgres-claim.php
+
+      - name: Audit the resolved dependencies
+        if: ${{ !cancelled() }}
+        run: composer audit --no-interaction
+
+  windows:
+    name: Lab on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      APP_ENV: testing
+      # A fixed value for the tests, no secret.
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+    defaults:
+      run:
+        shell: bash
+        working-directory: prism-labs
+    steps:
+      - name: Checkout the Lab
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: prism-labs
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.4"
+          extensions: dom, curl, libxml, mbstring, intl, zip, fileinfo, sqlite3, pdo_sqlite, sodium
+          coverage: none
+
+      - name: Take every package the Lab uses from its commit
+        run: *take
+
+      - name: Install dependencies
+        run: *install
+
+      # The provider is a program of the tests; no account and no request to a provider.
+      - name: The turns that need Windows
+        run: |
+          php artisan config:clear
+          for one in AcpTurnTest AcpFileFrameTest; do
+            php artisan test --filter="$one" --fail-on-warning --fail-on-skipped
+          done
