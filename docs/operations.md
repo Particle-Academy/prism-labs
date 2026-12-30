@@ -29,11 +29,12 @@ These are worth knowing because each one presents as something else entirely.
 running worker will not see it — the job fails or vanishes. Restart the worker
 after changing anything it runs. This has cost hours more than once.
 
-**The site serialises requests.** It is served by a single-threaded
-`php artisan serve` (measured: one request 0.6s, four concurrent 2.6s). While
-anything slow runs, everything else waits. Symptoms include a progress bar that
-vanishes, a button stuck on "Running…", results that never appear, and the
-Overseer panel refusing to open. All four can be one blocked request.
+**Long requests can use up the site's workers.** Genie serves the site with a
+small, fixed number of PHP workers, and a request holds one until it finishes.
+When slow requests hold all of them, everything else waits. Symptoms include a
+progress bar that vanishes, a button stuck on "Running…", results that never
+appear, and the Overseer panel refusing to open. All four can have this one
+cause.
 
 **Docker down means Postgres down.** After a machine restart, Docker Desktop may
 not be running; the service reports `failed` and every page 500s on a connection
@@ -54,7 +55,7 @@ In order, because the cheap checks rule out the common causes:
 3. **Did the flash render?** Controllers flash `->with('status', …)`; the shell
    reads both that and `flash.success`. If you added a flash under another key,
    nothing shows.
-4. **Is something else blocking the thread?** See above.
+4. **Are long requests holding all the web workers?** See above.
 5. **Only then look at the browser.** Console and network. A page that renders
    but whose buttons do nothing is usually hydration or a blocked renderer, not
    a server problem.

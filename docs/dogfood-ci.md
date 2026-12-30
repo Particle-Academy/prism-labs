@@ -143,11 +143,12 @@ the normal, refreshed, outage, recovery, stale and authentication states.
 
 ### First-party prerelease ranges in the local Lab
 
-The Lab is never deployed or published. Its `agent-integrations` constraint is
-`>=0.52.0 <1.0.0`: the locked lane keeps the reviewed distribution (currently
-0.53.0), while the current lane installs the newest first-party 0.x release and
-actually exercises it. A new minor is a reason to test its behavior, rather
-than repeatedly changing a caret range before the preceding PR can land.
+The Lab is never deployed or published. Its `agent-integrations` constraint in
+`package.json` admits every 0.x release from a stated minimum up. The locked lane
+keeps the reviewed distribution recorded in `package-lock.json`, while the
+current lane installs the newest first-party 0.x release and actually exercises
+it. A new minor is a reason to test its behavior, rather than repeatedly
+changing a caret range before the preceding PR can land.
 Version 1.0 remains outside this range and requires a separate review.
 
 This policy is specific to the first-party package with observed release churn.
@@ -204,12 +205,14 @@ evidence and registry failures fail the gate; a failing lock does not skip the
 remaining audits. All severities are checked. Current-resolution lanes retain
 their separate audits after resolving updates.
 
-The isolated Remotion runtime uses exact Remotion 4.0.540 packages. Its published
-Studio parent resolves patched Zod 4.6.7, so the temporary exception for
-`GHSA-mrhx-c7xc-m3w5` has been deleted from `scripts/lock-audit-exceptions.json`.
-The lock contains the patched package and its audit passes without a waiver,
-dependency override or downgrade. This resolves the dated November 8 re-review
-early: the guard detected the newly patched parent on November 2. Every-lock
+The isolated Remotion runtime pins exact versions in
+`tools/remotion-runtime/package.json`; its own `package-lock.json` records what
+is installed. The published Studio parent resolves a patched Zod, so the
+temporary exception for `GHSA-mrhx-c7xc-m3w5` has been deleted from
+`scripts/lock-audit-exceptions.json`, and Zod needs no waiver, dependency
+override or downgrade. The runtime does override `semver` with a patched
+release, because its parents pin a vulnerable one; the `//overrides` note in the
+same `package.json` names the advisory and says when to remove it. Every-lock
 audits remain mandatory, and the existing registry/expiry controls continue to
 test that a future exception cannot outlive a published fix.
 

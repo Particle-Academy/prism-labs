@@ -6,11 +6,24 @@ incomplete output, genuine failed-run observation, both legacy model request
 shapes, the configured long-run path, and date-plus-recency filters on both
 models. Page load, CI and the normal non-costly CLI selection never submit them.
 
-Select them on `/lab/tests`, or explicitly run:
+These cases cost money, so each run needs the owner's approval first. The usual
+way is the `/lab/tests` page: select the cases there, and the Lab asks the owner
+to approve exactly that selection with a spending cap, and to give GO, before
+anything is sent.
+
+The command line form is:
 
 ```sh
-php artisan lab:test perplexity.research.completed perplexity.research.incomplete perplexity.research.failed perplexity.research.shape-deep perplexity.research.shape-pro perplexity.research.long perplexity.research.filters-deep perplexity.research.filters-pro --include-costly
+php artisan lab:test perplexity.research.completed perplexity.research.incomplete perplexity.research.failed perplexity.research.shape-deep perplexity.research.shape-pro perplexity.research.long perplexity.research.filters-deep perplexity.research.filters-pro --include-costly --approved-run=<approved run id>
 ```
+
+`<approved run id>` is the id of a run the owner has approved and given GO for,
+for the action `cli.tests.run` with exactly these cases in this order and
+`include_costly` set. An approval from the `/lab/tests` page is for that page's
+own run and does not fit the command. No page prepares a command line approval
+for these cases; it is made with the owner-only `/lab/run-intents` requests. An
+approval is good for one run and expires; without a valid one the command
+refuses and sends nothing.
 
 Each submission makes one request, with no retry. Completion is capped at 2048
 output tokens and six provider steps. Other cases use at most 64 output tokens

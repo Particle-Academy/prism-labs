@@ -57,18 +57,23 @@ probes), `lab_settings`.
 
 ## Anything slow is queued, and this is load-bearing
 
-The Lab is served by a **single-threaded** `php artisan serve`. Measured: one
-request 0.6s, four concurrent 2.6s — they serialise.
+Genie serves the Lab with a small, fixed number of PHP workers. A request holds
+one worker from start to finish. While a worker is free, other pages still
+answer; once long requests hold all of them, every further request waits.
 
-So a long request does not merely make its own button slow, **it freezes the
-entire Lab**. That is not theoretical: the reservation probe ran inline for
-minutes, and the symptoms looked like four separate bugs — a progress bar that
-vanished, a button stuck on "Running…", no result appearing, and a chat panel
-that would not open. One blocked thread.
+So a long request does not merely make its own button slow, **it takes capacity
+from the whole Lab, and a few of them together stop it**. That is not
+theoretical: the reservation probe once ran inline for minutes, and the symptoms
+looked like four separate bugs — a progress bar that vanished, a button stuck on
+"Running…", no result appearing, and a chat panel that would not open. They had
+one cause: no worker was free to answer.
 
-Every probe and every benchmark lane is therefore a queued job. If you add
-something that talks to a provider, it is queued. There are tests that fail if a
-probe is called directly from a controller.
+The compaction probes, the benchmark lanes and the Overseer's turns are
+therefore queued jobs. If you add something that talks to a provider, it is
+queued. There are tests that fail if a compaction probe is called directly from
+its controller. Some older calls still run inside the request, among them
+`/lab/tests`, the provider probes and a question to the team: each holds one
+worker until it has finished. They are not the pattern to copy.
 
 ## Front end
 

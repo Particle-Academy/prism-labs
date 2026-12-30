@@ -115,7 +115,8 @@ because the next agent will treat it as evidence.
 
 ## Anything slow is queued
 
-Do not try to run a probe or a lane inside a request. The Lab is served
-single-threaded — a long request freezes every other one, including the chat you
-are speaking through. Queued jobs are the pattern here; there are tests that
-fail if a probe is invoked directly from a controller.
+Do not try to run a probe or a lane inside a request. The Lab has a small, fixed
+number of web workers, and a long request holds one until it finishes; when all
+are held, every other request waits, the Lab's own chat included. Queued jobs are
+the pattern here; there are tests that fail if a compaction probe is invoked
+directly from its controller.
