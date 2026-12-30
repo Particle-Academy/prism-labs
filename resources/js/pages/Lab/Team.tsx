@@ -1,4 +1,4 @@
-import { Badge, Callout, ContentRenderer } from '@particle-academy/react-fancy';
+import { Badge, CHAT_CONTENT_POLICY, Callout, ContentRenderer } from '@particle-academy/react-fancy';
 import { Head } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KineticFooter, KineticNav } from '../../components/kinetic';
@@ -276,6 +276,7 @@ function LearningCard({ learning }: { learning: Learning }) {
                                 <ContentRenderer
                                     value={String(body)}
                                     format="markdown"
+                                    sanitize={CHAT_CONTENT_POLICY}
                                     className="text-sm leading-6 text-[var(--k-ink-2)]"
                                 />
                             </section>
@@ -861,6 +862,7 @@ export default function Team({
                                                 <ContentRenderer
                                                     value={turn.text}
                                                     format="markdown"
+                                                    sanitize={CHAT_CONTENT_POLICY}
                                                     className="text-sm leading-6 text-[var(--k-ink-2)]"
                                                 />
                                                 <p className="k-mono mt-2 text-xs" style={{ color: 'var(--k-ink-4)' }}>
