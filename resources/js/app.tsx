@@ -3,6 +3,7 @@ import { setupFancyApp } from '@particle-academy/fancy-inertia';
 import { Toast } from '@particle-academy/react-fancy';
 import type { ComponentType, ReactNode } from 'react';
 import '@particle-academy/react-fancy/styles.css';
+import '@particle-academy/fancy-code/styles.css';
 import { PaidRunApproval } from './components/paid-run-approval';
 import { withCouncilConsent } from './components/council-consent-boundary';
 
