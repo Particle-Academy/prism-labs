@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "cac506f77de1fd44b839f1cf1634aaf6",
+    "content-hash": "b8a4228920cc9bf3b3732adb73b6e559",
     "packages": [
         {
             "name": "brick/math",
@@ -530,16 +530,16 @@
         },
         {
             "name": "egulias/email-validator",
-            "version": "4.0.5",
+            "version": "4.0.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/egulias/EmailValidator.git",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102"
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/9bef884e12278a7b89b64adbfb9379c021d3c102",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102",
+                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
                 "shasum": ""
             },
             "require": {
@@ -585,7 +585,7 @@
             ],
             "support": {
                 "issues": "https://github.com/egulias/EmailValidator/issues",
-                "source": "https://github.com/egulias/EmailValidator/tree/4.0.5"
+                "source": "https://github.com/egulias/EmailValidator/tree/4.0.7"
             },
             "funding": [
                 {
@@ -593,8 +593,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-22T16:52:20+00:00",
-            "published-time": "2026-11-22T22:05:57+00:00"
+            "time": "2026-12-28T15:37:14+00:00",
+            "published-time": "2026-12-28T15:38:22+00:00"
         },
         {
             "name": "fakerphp/faker",
@@ -1838,16 +1838,16 @@
         },
         {
             "name": "league/commonmark",
-            "version": "2.11.1",
+            "version": "2.12.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/thephpleague/commonmark.git",
-                "reference": "8e4f42619bc20a38add5d6b901420d5fea19b98d"
+                "reference": "debac104e997bfb9b4fa1d259ad0017fa71df393"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/8e4f42619bc20a38add5d6b901420d5fea19b98d",
-                "reference": "8e4f42619bc20a38add5d6b901420d5fea19b98d",
+                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/debac104e997bfb9b4fa1d259ad0017fa71df393",
+                "reference": "debac104e997bfb9b4fa1d259ad0017fa71df393",
                 "shasum": ""
             },
             "require": {
@@ -1884,7 +1884,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "2.12-dev"
+                    "dev-main": "2.13-dev"
                 }
             },
             "autoload": {
@@ -1937,8 +1937,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-22T01:44:06+00:00",
-            "published-time": "2026-12-22T01:50:10+00:00"
+            "time": "2026-12-30T00:21:53+00:00",
+            "published-time": "2026-12-30T00:29:10+00:00"
         },
         {
             "name": "league/config",
@@ -2651,16 +2651,16 @@
         },
         {
             "name": "nesbot/carbon",
-            "version": "3.16.0",
+            "version": "3.17.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/CarbonPHP/carbon.git",
-                "reference": "17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c"
+                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c",
-                "reference": "17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c",
+                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/05dde16e4a413e72ac500454b4890fb5e4c27057",
+                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057",
                 "shasum": ""
             },
             "require": {
@@ -2749,8 +2749,8 @@
                     "type": "opencollective"
                 }
             ],
-            "time": "2026-12-17T21:43:21+00:00",
-            "published-time": "2026-12-17T21:57:37+00:00"
+            "time": "2026-12-26T11:48:04+00:00",
+            "published-time": "2026-12-26T11:58:22+00:00"
         },
         {
             "name": "nette/schema",
@@ -2822,16 +2822,16 @@
         },
         {
             "name": "nette/utils",
-            "version": "v4.1.6",
+            "version": "v4.1.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nette/utils.git",
-                "reference": "6bf24518accf32cf845bca305e0b92078700fd01"
+                "reference": "08d394957db169a7295fcd455f63af200721610d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nette/utils/zipball/6bf24518accf32cf845bca305e0b92078700fd01",
-                "reference": "6bf24518accf32cf845bca305e0b92078700fd01",
+                "url": "https://api.github.com/repos/nette/utils/zipball/08d394957db169a7295fcd455f63af200721610d",
+                "reference": "08d394957db169a7295fcd455f63af200721610d",
                 "shasum": ""
             },
             "require": {
@@ -2881,36 +2881,29 @@
                 {
                     "name": "David Grudl",
                     "homepage": "https://davidgrudl.com"
-                },
-                {
-                    "name": "Nette Community",
-                    "homepage": "https://nette.org/contributors"
                 }
             ],
-            "description": "🛠  Nette Utils: lightweight utilities for string & array manipulation, image handling, safe JSON encoding/decoding, validation, slug or strong password generating etc.",
-            "homepage": "https://nette.org",
+            "description": "🛠 Nette Utils: small, well-tested helpers you would otherwise write yourself. Strings and arrays with UTF-8 in mind, safe JSON, images, validators, the file system and more.",
+            "homepage": "https://doc.nette.org/utils",
             "keywords": [
-                "array",
-                "core",
-                "datetime",
+                "arrays",
+                "filesystem",
+                "helpers",
                 "images",
                 "json",
                 "nette",
-                "paginator",
-                "password",
-                "slugify",
-                "string",
-                "unicode",
+                "slug",
+                "strings",
                 "utf-8",
-                "utility",
+                "utilities",
                 "validation"
             ],
             "support": {
                 "issues": "https://github.com/nette/utils/issues",
-                "source": "https://github.com/nette/utils/tree/v4.1.6"
+                "source": "https://github.com/nette/utils/tree/v4.1.7"
             },
-            "time": "2026-10-20T17:07:56+00:00",
-            "published-time": "2026-10-20T17:48:30+00:00"
+            "time": "2026-12-26T19:58:23+00:00",
+            "published-time": "2026-12-26T20:01:47+00:00"
         },
         {
             "name": "nikic/php-parser",
@@ -3582,16 +3575,16 @@
         },
         {
             "name": "particle-academy/prism",
-            "version": "v0.156.2",
+            "version": "v0.157.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Particle-Academy/prism.git",
-                "reference": "398467e281cf286047c1b1ae71fe53878235bc96"
+                "reference": "32e8f545d464e4c99883f8c3aaf003fffe38bb69"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Particle-Academy/prism/zipball/398467e281cf286047c1b1ae71fe53878235bc96",
-                "reference": "398467e281cf286047c1b1ae71fe53878235bc96",
+                "url": "https://api.github.com/repos/Particle-Academy/prism/zipball/32e8f545d464e4c99883f8c3aaf003fffe38bb69",
+                "reference": "32e8f545d464e4c99883f8c3aaf003fffe38bb69",
                 "shasum": ""
             },
             "require": {
@@ -3608,7 +3601,11 @@
                 "symfony/polyfill-php83": "^1.32"
             },
             "conflict": {
-                "guzzlehttp/guzzle": "<7.19.1 || >=8.0 <8.8.1"
+                "guzzlehttp/guzzle": "<7.19.1 || >=8.0 <8.8.1",
+                "particle-academy/prism-browser": "<0.5.0",
+                "particle-academy/prism-harness": "<0.26.12",
+                "particle-academy/prism-human-plus": "<0.7.0",
+                "particle-academy/prism-mcp": "<0.4.0"
             },
             "replace": {
                 "prism-php/prism": "self.version"
@@ -3626,7 +3623,7 @@
                 "rector/rector": "2.3.3"
             },
             "suggest": {
-                "ext-curl": "Required by Media::fetchPublicUrlContent(), which refuses to fetch without it (libcurl 7.34.0 or later with SSL on Guzzle 8, 7.21.2 or later on Guzzle 7).",
+                "ext-curl": "Required by Media::fetchPublicUrlContent(), which refuses to fetch without it (libcurl 7.59.0 or later, with SSL on Guzzle 8).",
                 "laravel/mcp": "Required to expose Prism tools through a Laravel MCP server (LaravelMcpTool)."
             },
             "type": "library",
@@ -3654,14 +3651,15 @@
             ],
             "authors": [
                 {
-                    "name": "TJ Miller",
-                    "email": "hello@echolabs.dev"
+                    "name": "TJ Miller"
                 }
             ],
             "description": "A powerful Laravel package for integrating Large Language Models (LLMs) into your applications. Actively maintained fork of prism-php/prism.",
             "support": {
+                "docs": "https://ai.particle.academy/docs",
                 "issues": "https://github.com/Particle-Academy/prism/issues",
-                "source": "https://github.com/Particle-Academy/prism/tree/v0.156.2"
+                "security": "https://github.com/Particle-Academy/prism/security/advisories/new",
+                "source": "https://github.com/Particle-Academy/prism"
             },
             "funding": [
                 {
@@ -3669,26 +3667,26 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-19T00:45:39+00:00",
-            "published-time": "2026-12-19T01:47:08+00:00"
+            "time": "2026-12-30T01:40:49+00:00",
+            "published-time": "2026-12-30T02:23:53+00:00"
         },
         {
             "name": "particle-academy/prism-harness",
-            "version": "v0.26.11",
+            "version": "v0.26.13",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Particle-Academy/prism-harness.git",
-                "reference": "2bf543d077ddb7292be5fde1599c719323bc6bb3"
+                "reference": "486118f9b239d6b9d4190f8e80904c601d7850c8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Particle-Academy/prism-harness/zipball/2bf543d077ddb7292be5fde1599c719323bc6bb3",
-                "reference": "2bf543d077ddb7292be5fde1599c719323bc6bb3",
+                "url": "https://api.github.com/repos/Particle-Academy/prism-harness/zipball/486118f9b239d6b9d4190f8e80904c601d7850c8",
+                "reference": "486118f9b239d6b9d4190f8e80904c601d7850c8",
                 "shasum": ""
             },
             "require": {
                 "laravel/framework": "^12.69.0|^13.30.0",
-                "particle-academy/prism": "^0.155.1 || ^0.156",
+                "particle-academy/prism": "^0.157",
                 "php": "^8.2"
             },
             "require-dev": {
@@ -3735,10 +3733,10 @@
             ],
             "support": {
                 "issues": "https://github.com/Particle-Academy/prism-harness/issues",
-                "source": "https://github.com/Particle-Academy/prism-harness/tree/v0.26.11"
+                "source": "https://github.com/Particle-Academy/prism-harness/tree/v0.26.13"
             },
-            "time": "2026-12-15T21:16:40+00:00",
-            "published-time": "2026-12-15T21:49:28+00:00"
+            "time": "2026-12-30T00:10:06+00:00",
+            "published-time": "2026-12-30T02:48:11+00:00"
         },
         {
             "name": "phar-io/manifest",
