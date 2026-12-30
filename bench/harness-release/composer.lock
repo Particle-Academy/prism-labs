@@ -3575,16 +3575,16 @@
         },
         {
             "name": "particle-academy/prism",
-            "version": "v0.157.0",
+            "version": "v0.157.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Particle-Academy/prism.git",
-                "reference": "32e8f545d464e4c99883f8c3aaf003fffe38bb69"
+                "reference": "ca7ec8e215fabe7185e04fcabc3f84197253ae3f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Particle-Academy/prism/zipball/32e8f545d464e4c99883f8c3aaf003fffe38bb69",
-                "reference": "32e8f545d464e4c99883f8c3aaf003fffe38bb69",
+                "url": "https://api.github.com/repos/Particle-Academy/prism/zipball/ca7ec8e215fabe7185e04fcabc3f84197253ae3f",
+                "reference": "ca7ec8e215fabe7185e04fcabc3f84197253ae3f",
                 "shasum": ""
             },
             "require": {
@@ -3667,8 +3667,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-30T01:40:49+00:00",
-            "published-time": "2026-12-30T02:23:53+00:00"
+            "time": "2026-12-30T09:06:36+00:00",
+            "published-time": "2026-12-30T17:24:23+00:00"
         },
         {
             "name": "particle-academy/prism-harness",
