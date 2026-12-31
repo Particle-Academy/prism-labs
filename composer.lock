@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f2afe314758f2fccf1dae7dde67dc722",
+    "content-hash": "c56e18dc68b326c61c13ef936fd72166",
     "packages": [
         {
             "name": "brick/math",
@@ -3513,13 +3513,14 @@
             "dist": {
                 "type": "path",
                 "url": "../prism",
-                "reference": "2d0ef42d2bca002d3b8a379bbfb03f3907073d54"
+                "reference": "6018b3235d39e5d74ffc443eed7d7bd0d0421823"
             },
             "require": {
                 "ext-fileinfo": "*",
                 "ext-filter": "*",
                 "ext-mbstring": "*",
                 "ext-openssl": "*",
+                "ext-tokenizer": "*",
                 "laravel/framework": "^12.69.0|^13.30.0",
                 "laravel/serializable-closure": "^1.3.4|^2.0",
                 "php": "^8.2",
@@ -3843,7 +3844,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-harness",
-                "reference": "66e7aab45680b8adaddd7fce9af5483871670678"
+                "reference": "27d20dabae7812e17bb744f10f9898fb884d4eb2"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -3919,7 +3920,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-human-plus",
-                "reference": "b0a60d4de54bc6bfc11d6525acab7e319632d2d1"
+                "reference": "3f7a0b812970073b6a1445297c8919c04b523548"
             },
             "require": {
                 "ext-curl": "*",
@@ -11690,8 +11691,8 @@
         {
             "package": "particle-academy/prism",
             "version": "dev-main",
-            "alias": "0.157.1",
-            "alias_normalized": "0.157.1.0"
+            "alias": "0.157.2",
+            "alias_normalized": "0.157.2.0"
         },
         {
             "package": "particle-academy/prism-agent-docs",
