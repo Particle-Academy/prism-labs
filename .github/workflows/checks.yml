@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 env:
-  CORE: 55e78368063f59d261b4ccf2f39cc2ebd6105015
+  CORE: 0e77f03d78bc6a653cd11ecf97d4f51eaba3b340
   PUBLISHED: ca7ec8e215fabe7185e04fcabc3f84197253ae3f
   MCP: 0c66bbcef37ac19a5d6df33ef4fd0ba72b10fb69
   HUMAN_PLUS: b0a60d4de54bc6bfc11d6525acab7e319632d2d1
