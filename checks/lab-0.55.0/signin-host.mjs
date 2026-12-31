@@ -12,7 +12,7 @@ const { module, base, cli, plan, page, ending, fault, timeoutMs } = JSON.parse(p
 delete process.env.SIGNIN_CASE;
 const facts = {}, wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 const tell = (exit) => { process.stdout.write(`\nFACTS ${JSON.stringify(facts)}\n`, () => process.exit(exit)); };
-const crashed = (error) => { if ('crashed' in facts) return; facts.crashed = true; facts.crashCode = ['ENOENT', 'EPERM', 'EBUSY'].includes(error?.code) ? error.code : 'other'; tell(3); };
+const crashed = (error) => { if ('crashed' in facts) return; facts.crashed = true; facts.crashCode = ['ENOENT', 'EPERM', 'EBUSY', 'EINVAL', 'ENAMETOOLONG'].includes(error?.code) ? error.code : 'other'; tell(3); };
 process.on('uncaughtException', crashed); process.on('unhandledRejection', crashed);
 
 const [home, temp, state, shims] = ['home', 'temp', 'state', 'shims'].map((name) => { const dir = join(base, name); mkdirSync(dir, { recursive: true }); return dir; });

@@ -23,13 +23,14 @@ const different = (a, b) => [...new Set([...files(a), ...files(b)])].filter((fil
 const group = process.argv[2], rows = [];
 const row = (name, got, want, ok = got === want) => { rows.push([ok ? 'green' : 'RED', name, got, want]); console.log(`${new Date().toISOString().slice(11, 19)} ${ok ? 'green' : 'RED  '} ${name}: ${got}${ok ? '' : ` | expected ${want}`}`); };
 
-const NAMES = ['signed in', 'not signed in', 'refused option', 'other', 'aborted', 'timeout', 'refusedUrl', 'noUrl', 'codeRequired', 'invalidCode', 'failed', 'noManualUrl', 'ENOENT', 'EPERM', 'EBUSY'];
+const NAMES = ['signed in', 'not signed in', 'refused option', 'other', 'aborted', 'timeout', 'refusedUrl', 'noUrl', 'codeRequired', 'invalidCode', 'failed', 'noManualUrl', 'ENOENT', 'EPERM', 'EBUSY', 'EINVAL', 'ENAMETOOLONG'];
 const KEYS = ['outcome', 'seconds', 'crashed', 'crashCode', 'linkCalls', 'linkHasTheForm', 'codeAsked', 'codeAskedAtOnce', 'openerHelperCalled', 'openerLinkHasTheForm', 'linkIsTheOpeners', 'codeSignalFired', 'temporaryFilesLeft', 'accountFolderLeft',
     'cliRan', 'cliStillRuns', 'linkIsThePrinted', 'linkIsTheMadeUpOpeners', 'codeReachedTheCli', 'browserProcessesAppeared', 'browserCommandCalled'];
 /** One call in a host process of its own. Only checked facts come back. */
 function host(options, module = 'new') {
+    // A short path: the package makes a socket in the temporary folder, and macOS takes at most 103 characters for one.
     // realpath: on macOS the temporary folder is a link, and the CLI's path is compared as the system reports it.
-    const base = realpathSync(mkdtempSync(join(tmpdir(), 'lab-signin-')));
+    const base = realpathSync(mkdtempSync(join(windows ? tmpdir() : '/tmp', 'lab-signin-')));
     try {
         const result = spawnSync(process.execPath, [join(here, 'signin-host.mjs')], { encoding: 'utf8', timeout: 90_000, windowsHide: true, maxBuffer: 1 << 26, cwd: base, env: { ...process.env, SIGNIN_CASE: JSON.stringify({ ...options, base, module: join(modules[module], 'dist', 'index.js') }) } });
         const all = `${result.stdout}${result.stderr}`, line = all.split(/\r?\n/).filter((one) => one.startsWith('FACTS ')).at(-1);
