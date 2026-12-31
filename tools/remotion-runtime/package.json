@@ -11,7 +11,9 @@
     "typescript": "7.0.2"
   },
   "//overrides": "@remotion/cli, @remotion/studio and @remotion/studio-server (latest 4.0.550) pin semver to exactly 7.5.3, vulnerable to GHSA-rfgr-cjwv-66j6 (ReDoS, fixed in 7.8.6). Remove when Remotion ships a fixed pin.",
+  "//overrides-ws": "@remotion/renderer (latest 4.0.553) pins ws to exactly 8.23.0, affected by GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525, GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr (fixed in 8.23.4). Remove when Remotion ships a fixed pin.",
   "overrides": {
-    "semver": "7.8.6"
+    "semver": "7.8.6",
+    "ws": "8.23.4"
   }
 }
