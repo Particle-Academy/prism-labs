@@ -88,7 +88,17 @@ try {
     claimCheck(is_file($raceFile), 'The PostgreSQL race did not emit a native result.');
     $report['race'] = json_decode(file_get_contents($raceFile), true, flags: JSON_THROW_ON_ERROR);
     claimCheck($report['race']['database'] === $database, 'Wrong PostgreSQL race database.');
-    $report['remainingSessions'] = (int) $admin->query('SELECT COUNT(*) FROM pg_stat_activity WHERE datname='.$admin->quote($database))->fetchColumn();
+    // PostgreSQL may still be closing a session after its client has ended: count again
+    // every 100 ms, for at most five seconds. The last count stands in the report.
+    for ($again = 0; $again <= 50; $again++) {
+        if ($again > 0) {
+            usleep(100000);
+        }
+        $report['remainingSessions'] = (int) $admin->query('SELECT COUNT(*) FROM pg_stat_activity WHERE datname='.$admin->quote($database))->fetchColumn();
+        if ($report['remainingSessions'] === 0) {
+            break;
+        }
+    }
     claimCheck($report['remainingSessions'] === 0, 'Native PostgreSQL claim workers left a connection open.');
 } catch (Throwable $error) {
     $failure = $error;
