@@ -1,0 +1,1 @@
+{ "heapGrowth": 1000000, "resourcesGrowth": 2, "timersGrowth": 2, "roundMsLast": 500, "roundMsMax": 5000 }
