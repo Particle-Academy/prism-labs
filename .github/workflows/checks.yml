@@ -15,6 +15,7 @@ permissions:
 
 env:
   CORE: 55e78368063f59d261b4ccf2f39cc2ebd6105015
+  PUBLISHED: ca7ec8e215fabe7185e04fcabc3f84197253ae3f
   MCP: 0c66bbcef37ac19a5d6df33ef4fd0ba72b10fb69
   HUMAN_PLUS: b0a60d4de54bc6bfc11d6525acab7e319632d2d1
   BROWSER: e39e43bd1cd9d55f39d6cb5de26bcb4a01a8a28a
@@ -138,9 +139,29 @@ jobs:
           echo "exit code $code"
           echo "$code" > "$RUNNER_TEMP/lab.code"
 
+      # The Lab has no expected result for this PHP version yet, so its own suite
+      # runs once more with the published core, and the two results are compared.
+      - name: Execute the suite with the published core
+        if: ${{ matrix.php == '8.5' }}
+        run: |
+          use() {
+            git -C ../prism checkout -q --detach "$1"
+            [ "$(git -C ../prism rev-parse HEAD)" = "$1" ]
+            composer dump-autoload --no-interaction --quiet
+            diff -r -x .gitkeep vendor/particle-academy/prism/src ../prism/src
+          }
+          git -C ../prism fetch -q --depth 1 https://github.com/Particle-Academy/prism.git "$PUBLISHED"
+          trap 'use "$CORE"' EXIT
+          use "$PUBLISHED"
+          code=0
+          "$RUNNER_TEMP/offline" php artisan test --log-junit "$RUNNER_TEMP/published.xml" > "$RUNNER_TEMP/published.txt" 2>&1 || code=$?
+          echo "exit code $code"
+          echo "$code" > "$RUNNER_TEMP/published.code"
+
       # Four tests of this Lab commit are written for features of the harness
       # that no release has yet. They are red, and nothing else is.
       - name: Compare the result with the expected one
+        if: ${{ matrix.php != '8.5' }}
         shell: python
         run: |
           import os, re, sys, xml.etree.ElementTree as ET
@@ -186,6 +207,45 @@ jobs:
           for one in skipped:
               print('skipped ', one)
           sys.exit(0 if red == expected and len(cases) == 1230 and skipped == sorted(not_here) and code in ('1', '2') else 1)
+
+      - name: Compare the result with the one of the published core
+        if: ${{ matrix.php == '8.5' }}
+        shell: python
+        run: |
+          import collections, os, re, sys, xml.etree.ElementTree as ET
+          temp = os.environ['RUNNER_TEMP']
+
+          def read(run):
+              cases, red, skipped, why = collections.Counter(), collections.Counter(), collections.Counter(), {}
+              for case in ET.parse(f'{temp}/{run}.xml').getroot().iter('testcase'):
+                  group = re.split(r'[^A-Za-z0-9_]+', case.get('class') or case.get('classname') or '?')[-1]
+                  name = group + ': ' + (case.get('name') or '?')
+                  cases[name] += 1
+                  bad = [*case.findall('failure'), *case.findall('error')]
+                  if bad:
+                      red[name] += 1
+                      why[name] = (bad[0].text or bad[0].get('message') or '')[:4000]
+                  if case.find('skipped') is not None:
+                      skipped[name] += 1
+              code = open(f'{temp}/{run}.code').read().strip()
+              print(f'{run}: {cases.total()} cases, {red.total()} red, {skipped.total()} skipped, exit code {code}')
+              return cases, red, skipped, why, code
+
+          cases, red, skipped, why, code = read('lab')
+          was_cases, was_red, was_skipped, _, was_code = read('published')
+          for one in sorted(red):
+              print('red     ', one, '' if was_red[one] else '  NOT WITH THE PUBLISHED CORE')
+          for one in sorted(was_red - red):
+              print('only red with the published core ', one)
+          for one in sorted(red - was_red):
+              print('---', one)
+              print(why[one])
+          for word, some in (('not run ', was_cases - cases), ('new     ', cases - was_cases), ('skipped here only ', skipped - was_skipped)):
+              for one in sorted(some):
+                  print(word, one)
+          ends = lambda code, red: code in (('1', '2') if red else ('0',))
+          sys.exit(0 if cases.total() >= 1230 and cases == was_cases and not red - was_red and not skipped - was_skipped
+                   and ends(code, red) and ends(was_code, was_red) else 1)
 
       - name: Exercise the required dogfood paths explicitly
         if: ${{ !cancelled() }}
@@ -322,3 +382,66 @@ jobs:
       - name: The rows in the Lab
         if: ${{ !cancelled() && matrix.php >= '8.4' }}
         run: php tests/Checks/ConcurrentTools/run.php .
+
+  # The whole suite of the harness. One of its tests needs a handler that can be
+  # sent to another process; the patch in this branch gives it one.
+  harness:
+    name: Harness suite (PHP ${{ matrix.php }}, Laravel ${{ matrix.laravel }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: "8.2", laravel: "12.*", testbench: "10.*" }
+          - { php: "8.3", laravel: "12.*", testbench: "10.*" }
+          - { php: "8.3", laravel: "13.*", testbench: "11.*" }
+          - { php: "8.4", laravel: "12.*", testbench: "10.*" }
+          - { php: "8.4", laravel: "13.*", testbench: "11.*" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: prism-harness
+    steps:
+      - name: Checkout the Lab
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: prism-labs
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, bcmath, fileinfo
+          coverage: none
+
+      - name: Take every package the Lab uses from its commit
+        working-directory: prism-labs
+        run: *take
+
+      - name: Apply the change of the test
+        run: |
+          git apply --check ../prism-labs/tests/Checks/harness-test.patch
+          git apply ../prism-labs/tests/Checks/harness-test.patch
+          [ "$(git diff --name-only)" = tests/StoredWhenATurnEndsWithAnErrorTest.php ]
+
+      # A composer file of its own, so that the one of the package stays as it is.
+      - name: Install dependencies
+        env:
+          COMPOSER: composer.checks.json
+          LARAVEL: ${{ matrix.laravel }}
+          TESTBENCH: ${{ matrix.testbench }}
+        run: |
+          cp composer.json composer.checks.json
+          composer config repositories.core '{"type":"path","url":"../prism","options":{"symlink":false,"versions":{"particle-academy/prism":"0.157.2"}}}'
+          composer require "particle-academy/prism:0.157.2" "laravel/framework:$LARAVEL" "orchestra/testbench:$TESTBENCH" --no-interaction --no-update
+          composer update --prefer-stable --prefer-dist --no-interaction --no-progress
+          diff -r vendor/particle-academy/prism/src ../prism/src
+          composer show -D
+
+      - name: Execute the suite
+        run: |
+          vendor/bin/pest
+          [ "$(git rev-parse HEAD)" = "$HARNESS" ]
+          [ "$(git -C ../prism rev-parse HEAD)" = "$CORE" ]
