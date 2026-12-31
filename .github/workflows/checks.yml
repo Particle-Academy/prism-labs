@@ -1,0 +1,57 @@
+name: Checks
+
+# Temporary. Shows on a PostgreSQL of this job what the claim check does with a
+# session that closes late and with one that stays. No secret and no provider.
+
+on:
+  push:
+    branches: ["checks/postgres-sessions"]
+
+permissions:
+  contents: read
+
+jobs:
+  sessions:
+    name: Sessions that close late or stay
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      native-cost-postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: prism_ci_cost
+          POSTGRES_PASSWORD: g246-ci-only
+          POSTGRES_DB: postgres
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U prism_ci_cost -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: prism-labs
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: prism-labs
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Checkout every path dependency from its main branch
+        run: node scripts/dogfood-dependencies.mjs --checkout
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.4"
+          extensions: dom, curl, libxml, mbstring, intl, zip, fileinfo, sqlite3, pdo_sqlite, pdo_pgsql, sodium
+          coverage: none
+      - name: Install dependencies
+        run: |
+          composer install --no-interaction --no-progress
+          cp .env.example .env
+      - name: Format
+        run: vendor/bin/pint --test tests/fixtures/authority/postgres-claim.php
+      - name: The claim check with and without another session
+        env:
+          G246_CI_DISPOSABLE_POSTGRES: "1"
+          G246_PG_PORT: "5432"
+        run: bash tests/Checks/prove.sh
