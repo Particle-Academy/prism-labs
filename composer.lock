@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c56e18dc68b326c61c13ef936fd72166",
+    "content-hash": "a9e75a2adbd491017344ce3e97baced5",
     "packages": [
         {
             "name": "brick/math",
@@ -3446,16 +3446,16 @@
         },
         {
             "name": "particle-academy/last-word",
-            "version": "v0.21.0",
+            "version": "v0.26.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Particle-Academy/last-word.git",
-                "reference": "86e1ba8f06a280abfd86fc92a941129622ce8134"
+                "reference": "297617f417f709ad0040066a8bc4dac4137a1cc5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Particle-Academy/last-word/zipball/86e1ba8f06a280abfd86fc92a941129622ce8134",
-                "reference": "86e1ba8f06a280abfd86fc92a941129622ce8134",
+                "url": "https://api.github.com/repos/Particle-Academy/last-word/zipball/297617f417f709ad0040066a8bc4dac4137a1cc5",
+                "reference": "297617f417f709ad0040066a8bc4dac4137a1cc5",
                 "shasum": ""
             },
             "require": {
@@ -3465,7 +3465,7 @@
                 "php": "^8.4"
             },
             "require-dev": {
-                "particle-academy/fancy-conformance": "0.45.0",
+                "particle-academy/fancy-conformance": "^0.76.0",
                 "pestphp/pest": "^3.0|^4.0"
             },
             "bin": [
@@ -3504,8 +3504,8 @@
                 "issues": "https://github.com/Particle-Academy/last-word/issues",
                 "source": "https://github.com/Particle-Academy/last-word"
             },
-            "time": "2026-11-14T19:29:28+00:00",
-            "published-time": "2026-11-14T22:21:55+00:00"
+            "time": "2027-01-01T10:57:10+00:00",
+            "published-time": "2027-01-01T15:09:34+00:00"
         },
         {
             "name": "particle-academy/prism",
@@ -3513,7 +3513,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism",
-                "reference": "6018b3235d39e5d74ffc443eed7d7bd0d0421823"
+                "reference": "b704272d238b4641226f99ac9ee26e7e6b5b96e3"
             },
             "require": {
                 "ext-fileinfo": "*",
@@ -11691,8 +11691,8 @@
         {
             "package": "particle-academy/prism",
             "version": "dev-main",
-            "alias": "0.157.2",
-            "alias_normalized": "0.157.2.0"
+            "alias": "0.157.3",
+            "alias_normalized": "0.157.3.0"
         },
         {
             "package": "particle-academy/prism-agent-docs",
