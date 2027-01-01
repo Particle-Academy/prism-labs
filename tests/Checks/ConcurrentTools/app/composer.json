@@ -1,0 +1,22 @@
+{
+    "name": "particle-academy/checks-concurrent-tools",
+    "description": "A small application for the rows of this folder, for the PHP versions the Lab does not run on.",
+    "type": "project",
+    "license": "proprietary",
+    "repositories": [
+        { "type": "path", "url": "../../../../../prism", "options": { "symlink": true } },
+        { "type": "path", "url": "../../../../../prism-harness", "options": { "symlink": true } }
+    ],
+    "require": {
+        "php": "^8.2",
+        "particle-academy/prism": "dev-main as 0.157.3",
+        "particle-academy/prism-harness": "dev-main as 0.26.13"
+    },
+    "autoload": {
+        "psr-4": {
+            "Tests\\Checks\\ConcurrentTools\\": "../"
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
