@@ -3513,7 +3513,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism",
-                "reference": "b704272d238b4641226f99ac9ee26e7e6b5b96e3"
+                "reference": "8a0144d798ba410692927e620426d92ffa532165"
             },
             "require": {
                 "ext-fileinfo": "*",
@@ -3920,7 +3920,7 @@
             "dist": {
                 "type": "path",
                 "url": "../prism-human-plus",
-                "reference": "3f7a0b812970073b6a1445297c8919c04b523548"
+                "reference": "2a8593e27d3ca9cf4b229fbe9cfa33734c807149"
             },
             "require": {
                 "ext-curl": "*",
