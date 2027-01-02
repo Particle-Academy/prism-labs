@@ -80,6 +80,7 @@ async function session(ws, prompts, { tools = ['Bash'], resume = null, whileOpen
         const timer = setTimeout(() => host.kill(), 240_000), code = await new Promise((done, failed) => { host.on('error', failed); host.on('close', done); });
         const closing = (Date.now() - (resultAt ?? Date.now())) / 1000;
         clearTimeout(timer);
+        for (const one of out.split(/\r?\n/)) if (one.startsWith('LIST ')) console.log(one);
         const line = out.split(/\r?\n/).find((one) => one.startsWith('RESULT '));
         assert.ok(code === 0 && line !== undefined, `the PHP host gave no result, exit ${code}: ${err.slice(0, 1500)}`);
         const result = JSON.parse(line.slice(7));

@@ -68,6 +68,8 @@ $pause = function (float $seconds) use ($until, $loop): void {
 };
 // Every process below this one, by number and start time, as Windows lists them: nothing the package says is used.
 $below = function (): array {
+    $from = microtime(true);
+    echo 'LIST of the processes begins '.gmdate('H:i:s')."\n";
     $list = [];
     $query = proc_open(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "{0} {1} {2} {3}" -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.Ticks, $_.Name }'],
         [0 => ['file', 'NUL', 'r'], 1 => ['pipe', 'w'], 2 => ['file', 'NUL', 'w']], $pipes, options: ['bypass_shell' => true]);
@@ -77,6 +79,7 @@ $below = function (): array {
         $list[$id] = [$parent, "{$id} {$ticks}", strtolower($name)];
     }
     proc_close($query);
+    echo 'LIST of the processes ends '.gmdate('H:i:s').', '.round(microtime(true) - $from, 1)." s\n";
     if (! isset($list[getmypid()])) {
         throw new RuntimeException('the list of processes does not hold this one');
     }
