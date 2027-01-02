@@ -68,6 +68,13 @@ while (($line = fgets(STDIN)) !== false) {
                 ['value' => 'haiku', 'displayName' => 'Haiku', 'description' => ' fast '],
                 ['value' => '--dangerously-skip-permissions', 'displayName' => 'not a model'],
             ]]]]);
+        } elseif ($subtype === 'get_settings') {
+            // What the package passed in. --without-approval-hook: the same without its hook, as if other settings had replaced it.
+            $effective = json_decode((string) file_get_contents((string) $option('--settings')), true);
+            if (in_array('--without-approval-hook', $argv, true)) {
+                unset($effective['hooks']);
+            }
+            $emit(['type' => 'control_response', 'response' => ['subtype' => 'success', 'request_id' => $frame['request_id'], 'response' => ['effective' => $effective, 'sources' => []]]]);
         } elseif ($subtype === 'set_model') {
             $ok = ($request['model'] ?? '') !== 'refuse-me';
             $emit(['type' => 'control_response', 'response' => ['subtype' => $ok ? 'success' : 'error', 'request_id' => $frame['request_id'], 'error' => $ok ? null : 'no such model']]);
