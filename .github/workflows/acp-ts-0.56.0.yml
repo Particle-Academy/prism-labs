@@ -13,7 +13,7 @@ permissions:
 
 env:
   # The candidate. The only line that changes when it gets another commit.
-  CANDIDATE: 47acc7e96a7f35f7bf81ee09e71595c4ef97e0dd
+  CANDIDATE: 4f184f7a5fe0946da139029d81ab3b3d30d5614f
 
 jobs:
   pack:
