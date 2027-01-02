@@ -13,7 +13,7 @@ permissions:
 
 env:
   # The candidate. The only line that changes when it gets another commit.
-  CANDIDATE: 5f9bd6f794db4fcfab0b07976d89af247ba3b66f
+  CANDIDATE: 88a294da2f1d9e8524a2d81594008902035cc3ff
 
 jobs:
   pack:
@@ -287,7 +287,7 @@ jobs:
       - name: 11 G1 to G4, the display of Claude's thinking, scripted and recorded turns through the whole agent, on 0.56.0 and 0.53.0
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node checks/acp-ts-0.56.0/run.mjs g
-      - name: 12 H1 to H3, every tool except a named one, on 0.56.0 and with the two planted faults
+      - name: 12 H1 to H4, every tool except a named one, on 0.56.0 and with the two planted faults
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node checks/acp-ts-0.56.0/run.mjs h
       - name: 13 last, every loaded module equals the packed file

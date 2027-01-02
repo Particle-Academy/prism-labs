@@ -39,7 +39,7 @@ const C = ['C1 early', 'C1 late', 'C2 early', 'C2 late', 'C3 taken in', 'C3 wait
 const E = ['E1', 'E2', 'E3', 'E4', 'E5 cancelled', 'E5 completes', 'E5 cut', 'E5 refused', 'E6 capable', 'E6 plain'];
 const F = ['F1 new', 'F1 old', 'F2 new', 'F2 old', 'F3 new', 'F3 old', 'F4 new', 'F4 old'];
 const G = ['G1', 'G2', 'G3', 'G4'];
-const H = ['H1 no', 'H1 yes', 'H2 no', 'H2 yes', 'H3'];
+const H = ['H1 no', 'H1 yes', 'H2 no', 'H2 yes', 'H3', 'H4 other', 'H4 own'];
 const D = ['D1 after', 'D1 before', 'D2 after', 'D2 before', 'D2 refused'];
 
 /**
@@ -212,7 +212,7 @@ const groups = {
         row('G 0.53.0: no thought chunk names its display', count('AssertionError [ERR_ASSERTION]: no thought chunk names its display'), '4');
     },
     h() {
-        for (const [name, module, reds] of [['h-new', 'new', []], ['h-planted', 'planted', ['H1 no', 'H2 no']], ['h-noquestion', 'noquestion', ['H1 no', 'H1 yes', 'H2 no', 'H2 yes']]]) {
+        for (const [name, module, reds] of [['h-new', 'new', []], ['h-planted', 'planted', ['H1 no', 'H2 no']], ['h-noquestion', 'noquestion', ['H1 no', 'H1 yes', 'H2 no', 'H2 yes', 'H4 other']]]) {
             const r = script(name, [join(here, 'h-rows.test.mjs')], { module, loaded: module === 'new' }), what = module === 'new' ? 'H 0.56.0' : `H, fault: ${module}`;
             console.log(r.text);
             row(`${what}: red (${r.seconds} s)`, short(r.red), reds.join('; '));

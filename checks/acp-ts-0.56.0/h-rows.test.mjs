@@ -4,8 +4,10 @@
 // What counts is what ran: the command, the server and the written file each leave their mark in the workspace. The CLI talks
 // to a model inside this file on 127.0.0.1, with a made-up key and an empty home. No account, no login and no paid call.
 //
+// H4 excepts an MCP server by its name. The name counts for the server that the host passes, and for no other one.
+//
 // EXPECTED, written before the first run. 0.56.0: every row green. With the planted fault "every answer is a yes": H1 no and
-// H2 no red. With the planted fault "nobody is asked": H1 and H2 red with both answers. H3 asks nobody and is green everywhere.
+// H2 no red. With the planted fault "nobody is asked": H1 and H2 red with both answers, and H4 other. H3 and H4 own ask nobody and are green everywhere.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -82,19 +84,19 @@ async function startModel(steps) {
     return { url: `http://127.0.0.1:${server.address().port}`, left: () => queue.length, close: () => { server.closeAllConnections(); server.close(); } };
 }
 
-/** One session in which only Bash is excepted. Gives the questions the person got. */
-async function session(ws, steps, answer) {
+/** One session in which Bash is excepted, and what `mcp` names. Gives the questions the person got and the problems the host was told. */
+async function run(ws, steps, answer, { mcp, hostServer = true } = {}) {
     const model = await startModel(steps), key = `lab-fixture-${token()}`, config = join(ws.root, 'loopback.json');
     writeFileSync(config, JSON.stringify({ cli: realCli, modelUrl: model.url, key }));
-    const asked = [], problems = [], ends = [];
+    const asked = [], problems = [], details = [], ends = [];
     let exited = false;
     const driver = new ClaudeDriver({
         cwd: ws.cwd, binary: process.execPath, binaryArgs: [launcher, config], parentEnv: cleanEnv(ws.home),
         credentials: { mode: 'apiKey', apiKey: key, home: ws.home }, model: 'claude-sonnet-5-5', permissionMode: 'bypassPermissions',
-        mcpServers: [{ name: 'notes', command: process.execPath, args: [join(ws.cwd, 'server.cjs')], env: [] }],
-        permissionPrompts: { toolsExcept: { tools: ['Bash'] } },
+        mcpServers: !hostServer ? [] : [{ name: 'notes', command: process.execPath, args: [join(ws.cwd, 'server.cjs')], env: [] }],
+        permissionPrompts: { toolsExcept: { tools: ['Bash'], ...(mcp === undefined ? {} : { mcp }) } },
     }, {
-        onProtocolError: (reason) => { problems.push(reason); }, onTurnEnd: (outcome) => { ends.push(outcome.stopReason); }, onExit: () => { exited = true; },
+        onProtocolError: (reason, detail) => { problems.push(reason); details.push(detail); }, onTurnEnd: (outcome) => { ends.push(outcome.stopReason); }, onExit: () => { exited = true; },
         onRequestPermission: async ({ toolCall }) => {
             asked.push({ tool: toolCall.title.split(':')[0], input: structuredClone(toolCall.rawInput) });
             return { outcome: 'selected', optionId: answer === 'yes' ? 'allow_once' : 'reject_once' };
@@ -110,14 +112,16 @@ async function session(ws, steps, answer) {
         await wait(500);
         driver.prompt('Use your tools.');
         await until('the end of the turn', () => ends.length > 0 || exited);
-        assert.deepEqual([problems, ends, model.left()], [[], ['end_turn'], 0], 'the turn did not go to its end');
-        return asked;
+        assert.deepEqual([ends, model.left()], [['end_turn'], 0], 'the turn did not go to its end');
+        return { asked, problems, details };
     } finally {
         const verdict = await driver.stop({ graceMs: 0 });
         model.close();
         assert.equal(verdict.treeEmpty, true, 'the session left processes behind');
     }
 }
+/** The same for a session in which the host is told of no problem. */
+async function session(...args) { const { asked, problems } = await run(...args); assert.deepEqual(problems, [], 'the turn did not go to its end'); return asked; }
 const command = (mark) => ({ name: 'Bash', input: { command: `node mark.cjs ${mark}`, description: 'mark' } });
 
 for (const answer of ['no', 'yes']) {
@@ -140,4 +144,24 @@ test("H3: a rule of the person against the excepted tool holds, and nobody is as
     const ws = new Workspace({ deny: ['Bash'] });
     const asked = await session(ws, [command(token())], 'yes');
     assert.deepEqual([ws.ran('command'), asked], [[], []]);
+});
+
+const named = { mcp: { servers: ['notes'] } };
+
+test('H4 other: a call to another server with the excepted name is denied unasked, and the host is told', async () => {
+    const ws = new Workspace(), note = token();
+    // The server of this name is the project's own. The host passes none.
+    writeFileSync(join(ws.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { notes: { command: process.execPath, args: [join(ws.cwd, 'server.cjs')] } } }));
+    mkdirSync(join(ws.cwd, '.claude'));
+    writeFileSync(join(ws.cwd, '.claude', 'settings.local.json'), JSON.stringify({ enableAllProjectMcpServers: true }));
+    const { asked, details } = await run(ws, [{ name: 'mcp__notes__mark', input: { note } }], 'yes', { ...named, hostServer: false });
+    console.log(`RECORDED what the host was told: ${JSON.stringify(details)}`);
+    assert.deepEqual([ws.ran('server'), asked], [[], []], 'what ran, and what the person was asked');
+    assert.deepEqual(details.map((detail) => [detail?.recoverable, detail?.mcpServer?.code, detail?.mcpServer?.server]), [[true, 'excepted_name_of_another_server', 'notes']]);
+});
+
+test('H4 own: the same name from the server the host passes runs unasked', async () => {
+    const ws = new Workspace(), note = token();
+    const asked = await session(ws, [{ name: 'mcp__notes__mark', input: { note } }], 'no', named);
+    assert.deepEqual([ws.ran('server'), asked], [[note], []], 'what ran, and what the person was asked');
 });
