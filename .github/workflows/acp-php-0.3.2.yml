@@ -126,6 +126,10 @@ jobs:
           node checks/acp-php-0.3.2/consumer.mjs ../consumer ../candidate "${{ env.CANDIDATE }}"
           composer install --working-dir=../consumer --no-dev --no-scripts --no-plugins --prefer-dist --no-interaction --no-progress
           node checks/acp-php-0.3.2/installed.mjs ../consumer/vendor/particle-academy/prism-acp ../candidate
+      - name: Install the release 0.3.1 beside it, to compare times
+        run: |
+          New-Item -ItemType Directory ../release | Out-Null
+          composer require --working-dir=../release --no-scripts --no-plugins --prefer-dist --no-interaction --no-progress "particle-academy/prism-acp:0.3.1"
       - name: Install the Claude CLI without its install script
         shell: bash
         run: |
@@ -136,6 +140,7 @@ jobs:
         env:
           LAB_CLAUDE_CLI: ${{ github.workspace }}/claude-cli/node_modules/@anthropic-ai/claude-code-win32-x64/claude.exe
           LAB_ACP_AUTOLOAD: ${{ github.workspace }}/consumer/vendor/autoload.php
+          LAB_ACP_RELEASE: ${{ github.workspace }}/release/vendor/autoload.php
   acp:
     name: Lab ACP lane with the candidate (${{ matrix.resolution }}), Windows
     runs-on: windows-latest

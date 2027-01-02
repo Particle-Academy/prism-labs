@@ -68,23 +68,24 @@ async function startModel(calls) {
 }
 
 /** One session in a PHP process of its own. `prompts` are [name, command or null, the person's answer]. */
-async function session(ws, prompts, { tools = ['Bash'], resume = null, whileOpen = 'cancel' } = {}) {
+async function session(ws, prompts, { tools = ['Bash'], resume = null, whileOpen = 'cancel', version = '0.3.2' } = {}) {
     const model = await startModel(Object.fromEntries(prompts.filter(([, command]) => command !== null).map(([name, command]) => [name, command])));
     const key = `lab-fixture-${token()}`, launcherConfig = join(ws.root, 'loopback.json'), file = join(ws.root, 'case.json');
     writeFileSync(launcherConfig, JSON.stringify({ cli: realCli, modelUrl: model.url, key }));
-    writeFileSync(file, JSON.stringify({ autoload, cwd: ws.cwd, home: ws.home, node: process.execPath, launcher, launcherConfig, key, tools, resume, whileOpen, prompts: prompts.map(([name, , answer]) => ({ text: `PROMPT-${name}. Do it.`, answer })) }));
+    writeFileSync(file, JSON.stringify({ autoload: version === '0.3.2' ? autoload : resolve(process.env.LAB_ACP_RELEASE), cwd: ws.cwd, home: ws.home, node: process.execPath, launcher, launcherConfig, key, tools, resume, whileOpen, prompts: prompts.map(([name, , answer]) => ({ text: `PROMPT-${name}. Do it.`, answer })) }));
     try {
         const host = spawn(php, ['-d', 'display_errors=stderr', '-d', 'log_errors=0', join(import.meta.dirname, 'host.php'), file], { cwd: ws.root, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-        let out = '', err = '';
-        host.stdout.on('data', (data) => { out += data; }); host.stderr.on('data', (data) => { err += data; });
+        let out = '', err = '', resultAt;
+        host.stdout.on('data', (data) => { out += data; if (out.includes('RESULT ')) resultAt ??= Date.now(); }); host.stderr.on('data', (data) => { err += data; });
         const timer = setTimeout(() => host.kill(), 240_000), code = await new Promise((done, failed) => { host.on('error', failed); host.on('close', done); });
+        const closing = (Date.now() - (resultAt ?? Date.now())) / 1000;
         clearTimeout(timer);
         const line = out.split(/\r?\n/).find((one) => one.startsWith('RESULT '));
         assert.ok(code === 0 && line !== undefined, `the PHP host gave no result, exit ${code}: ${err.slice(0, 1500)}`);
         const result = JSON.parse(line.slice(7));
-        assert.deepEqual([result.version, result.problems, model.left()], ['0.3.2', [], []], `problems or calls left; ${err.slice(0, 500)}`);
+        assert.deepEqual([result.version, result.problems, model.left()], [version, [], []], `problems or calls left; ${err.slice(0, 500)}`);
         assert.deepEqual(result.stop, { verified: true, empty: true, survivors: 0 }, 'the session left processes behind');
-        return { ...result, shown: result.asked.map(({ tool, input }) => { assert.equal(tool, 'Bash'); return input.command; }) };
+        return { ...result, closing, shown: result.asked.map(({ tool, input }) => { assert.equal(tool, 'Bash'); return input.command; }) };
     } finally { model.close(); }
 }
 
@@ -133,11 +134,23 @@ test('cancel while the question is open: the call never runs, a later yes change
 
 test('stop while the question is open: nothing runs, no process is left, and a later yes changes nothing', async () => {
     const ws = new Workspace(), command = ws.command(), result = await session(ws, [['one', command, 'open']], { whileOpen: 'stop' });
-    console.log(`RECORDED below the app before the session: ${result.tree.own.join(', ') || 'none'}; seconds ${JSON.stringify(result.tree.seconds)}`);
+    console.log(`RECORDED below the app before the session: ${result.tree.own.join(', ') || 'none'}; seconds ${JSON.stringify(result.tree.seconds)}; the app ended ${result.closing} s after its result`);
     console.log(`RECORDED processes of the session while the question was open: ${result.tree.before.join(', ')}; of these after stop: ${result.tree.left.join(', ') || 'none'}`);
     for (const name of ['node.exe', 'claude.exe', 'php.exe']) assert.ok(result.tree.before.includes(name), `${name} was not running while the question was open`);
     assert.deepEqual([ws.ran(), result.shown, result.tree.left], [[], [command], []]);
 });
+
+// Times only, written down and not judged: how long a stop takes with an open question and without one.
+for (const version of ['0.3.1', '0.3.2']) for (const round of [1, 2]) {
+    test(`the time of a stop, ${version}, round ${round}`, async () => {
+        try {
+            const first = new Workspace(), open = await session(first, [['one', first.command(), 'open']], { whileOpen: 'stop', version });
+            console.log(`TIME ${version} round ${round}, question open: ${JSON.stringify(open.tree.seconds)}; the app ended ${open.closing} s after its result`);
+            const second = new Workspace(), idle = await session(second, [['one', null, 'no']], { version });
+            console.log(`TIME ${version} round ${round}, no question: stop() settled after ${idle.lastStop} s; the app ended ${idle.closing} s after its result`);
+        } catch { console.log(`TIME ${version} round ${round}: no result`); }
+    });
+}
 
 test('an app without permissionPrompts: the command runs, and nobody is asked', async () => {
     const ws = new Workspace(), command = ws.command(), result = await session(ws, [['one', command, 'no']], { tools: null });

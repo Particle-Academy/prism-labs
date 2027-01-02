@@ -43,8 +43,9 @@ $driver = new ClaudeDriver(new ClaudeDriverOptions(
     onProtocolError: function (string $problem) use (&$problems): void {
         $problems[] = $problem;
     },
-    onExit: function () use (&$exited): void {
+    onExit: function () use (&$exited, &$exitAt): void {
         $exited = true;
+        $exitAt = microtime(true);
     },
 ), $loop);
 
@@ -85,7 +86,7 @@ $below = function (): array {
         $all[$key] = $name;
         for ($at = (string) $id, $steps = 0; isset($list[$at]) && $steps < 50; $at = $list[$at][0], $steps++) {
             if ($id !== $own && $at !== (string) $id && $at === (string) getmypid()) {
-                $found[$key] = $name;
+                $found[$key] = ['id' => $id, 'parent' => (int) $parent, 'name' => $name];
             }
             if ($at === (string) $own) {
                 break;
@@ -95,7 +96,23 @@ $below = function (): array {
 
     return [$found, $all];
 };
-$tree = null;
+/** Watches these processes from a process of its own, because stop() may keep this one busy. Writes when each one is gone. */
+$watch = function (array $processes) use ($case): string {
+    $file = dirname($case['cwd']).DIRECTORY_SEPARATOR.'gone.txt';
+    $ids = implode(',', array_column($processes, 'id'));
+    $script = '$left = @('.$ids.'); $now = { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }; $end = (& $now) + 150000; Write-Output ready; '
+        .'while ($left.Count -gt 0 -and (& $now) -lt $end) { $here = @([Diagnostics.Process]::GetProcesses() | ForEach-Object { $_.Id }); $at = & $now; '
+        .'foreach ($id in $left) { if ($here -notcontains $id) { Write-Output ("gone {0} {1}" -f $id, $at) } }; '
+        .'$left = @($left | Where-Object { $here -contains $_ }); Start-Sleep -Milliseconds 100 }';
+    $GLOBALS['watcher'] = proc_open(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', $script],
+        [0 => ['file', 'NUL', 'r'], 1 => ['file', $file, 'w'], 2 => ['file', 'NUL', 'w']], $pipes, options: ['bypass_shell' => true]);
+    for ($i = 0; $i < 600 && ! str_contains((string) file_get_contents($file), 'ready'); $i++) {
+        usleep(50_000);
+    }
+
+    return $file;
+};
+$tree = $exitAt = null;
 $late = function () use (&$open, $pause): void {
     $open->resolve(PermissionOutcome::selected('allow_once'));
     $open = null;
@@ -117,15 +134,32 @@ try {
         }
         $pause(0.3);
         if ($case['whileOpen'] === 'stop') {
-            $at = [microtime(true)];
             $before = array_diff_key($below()[0], $own);
-            $at[] = microtime(true);
-            $stop = $driver->stop(0)->await();
-            $at[] = microtime(true);
+            $file = $watch($before);
+            $from = microtime(true);
+            $settling = $driver->stop(0);
+            $called = microtime(true);
+            $stop = $settling->await();
+            $returned = microtime(true);
             [, $all] = $below();
-            $at[] = microtime(true);
-            $tree = ['own' => array_values($own), 'before' => array_values($before), 'left' => array_values(array_intersect_key($before, $all)),
-                'seconds' => ['list' => round($at[1] - $at[0], 1), 'stop' => round($at[2] - $at[1], 1), 'list again' => round($at[3] - $at[2], 1)]];
+            $names = [];
+            foreach ($before as $one) {
+                $names[$one['id']] = match (true) {
+                    str_starts_with($one['name'], 'prism-acp-supervisor') => $one['parent'] === getmypid() ? 'supervisor' : 'hook guard',
+                    $one['name'] === 'php.exe' => 'hook', $one['name'] === 'claude.exe' => 'CLI', $one['name'] === 'node.exe' => 'launcher',
+                    default => $one['name'],
+                };
+            }
+            $seconds = ['stop() called' => round($called - $from, 2), 'stop() settled' => round($returned - $from, 2), 'onExit' => $exitAt === null ? null : round($exitAt - $from, 2)];
+            usleep(500_000);
+            foreach (explode("\n", trim((string) file_get_contents($file))) as $line) {
+                if (preg_match('/^gone ([0-9]+) ([0-9]+)/', $line, $gone) === 1) {
+                    $seconds[$names[(int) $gone[1]].' '.$gone[1].' gone'] = round((int) $gone[2] / 1000 - $from, 2);
+                }
+            }
+            $tree = ['own' => array_column($own, 'name'), 'before' => array_column($before, 'name'),
+                'left' => array_column(array_intersect_key($before, $all), 'name'), 'seconds' => $seconds];
+            proc_terminate($GLOBALS['watcher']);
             $late();
             break;
         }
@@ -139,7 +173,9 @@ try {
     $problems[] = 'HOST: '.$error->getMessage();
 } finally {
     $id = $driver->cliSessionId();
+    $ending = microtime(true);
     $stop ??= $driver->stop(0)->await();
-    echo 'RESULT '.json_encode(['version' => Version::VERSION, 'asked' => $asked, 'ends' => $ends, 'problems' => $problems, 'id' => $id, 'tree' => $tree,
+    $ending = round(microtime(true) - $ending, 2);
+    echo 'RESULT '.json_encode(['version' => Version::VERSION, 'asked' => $asked, 'ends' => $ends, 'problems' => $problems, 'id' => $id, 'tree' => $tree, 'lastStop' => $ending,
         'stop' => array_intersect_key($stop->toArray(), ['verified' => 1, 'empty' => 1, 'survivors' => 1])], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
 }
