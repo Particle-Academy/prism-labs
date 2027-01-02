@@ -133,7 +133,9 @@ test('cancel while the question is open: the call never runs, a later yes change
 
 test('stop while the question is open: nothing runs, no process is left, and a later yes changes nothing', async () => {
     const ws = new Workspace(), command = ws.command(), result = await session(ws, [['one', command, 'open']], { whileOpen: 'stop' });
-    assert.deepEqual([ws.ran(), result.shown], [[], [command]]);
+    console.log(`RECORDED processes of the session while the question was open: ${result.tree.before.join(', ')}; of these after stop: ${result.tree.left.join(', ') || 'none'}`);
+    for (const name of ['node.exe', 'claude.exe', 'php.exe']) assert.ok(result.tree.before.includes(name), `${name} was not running while the question was open`);
+    assert.deepEqual([ws.ran(), result.shown, result.tree.left], [[], [command], []]);
 });
 
 test('an app without permissionPrompts: the command runs, and nobody is asked', async () => {

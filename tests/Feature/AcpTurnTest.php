@@ -11,6 +11,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Prism\Acp\Agent\DriverEvents;
+use Prism\Acp\Agent\TurnOutcome;
+use Prism\Acp\Async\Loop;
+use Prism\Acp\Claude\ClaudeDriver;
+use Prism\Acp\Claude\ClaudeDriverOptions;
 use Tests\Concerns\ApprovesLabRuns;
 use Tests\Concerns\NativeAcpTurnFixture;
 use Tests\TestCase;
@@ -104,6 +110,58 @@ final class AcpTurnTest extends TestCase
         $this->assertSame('deny', $hook['stdout']['hookSpecificOutput']['permissionDecision']);
         $this->assertTrue($turn->process['stop']['verified']);
         $this->assertSame(0, $turn->process['stop']['survivors']);
+    }
+
+    /** @param list<string> $flags */
+    #[DataProvider('settingsAnswers')]
+    public function test_a_prompt_is_sent_only_when_the_cli_reports_the_approval_hook(array $flags, bool $sent): void
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            $this->markTestSkipped('this ACP preview runs providers on Windows only');
+        }
+        $log = (string) tempnam(sys_get_temp_dir(), 'lab-acp-settings-');
+        $ends = $problems = [];
+        $exited = false;
+        $loop = new Loop;
+        $driver = new ClaudeDriver(new ClaudeDriverOptions(cwd: sys_get_temp_dir(), binary: PHP_BINARY,
+            binaryArgs: [base_path('tests/fixtures/acp/fake-claude.php'), ...$flags], parentEnv: [...getenv(), 'FAKE_CLAUDE_LOG' => $log],
+            allowEnv: ['FAKE_CLAUDE_LOG'], permissionMode: 'dontAsk', permissionPrompts: ['*']), new DriverEvents(
+                onTurnEnd: function (TurnOutcome $outcome) use (&$ends): void {
+                    $ends[] = $outcome->stopReason;
+                },
+                onProtocolError: function (string $problem) use (&$problems): void {
+                    $problems[] = $problem;
+                },
+                onExit: function () use (&$exited): void {
+                    $exited = true;
+                },
+            ), $loop);
+        try {
+            $driver->start();
+            $driver->prompt('hello');
+            $deadline = microtime(true) + 20;
+            $loop->run(function () use (&$ends, &$exited, $sent, $deadline): bool {
+                return ($ends !== [] && ($sent || $exited)) || microtime(true) > $deadline;
+            });
+        } finally {
+            $verdict = $driver->stop(0)->await();
+            $frames = array_map(fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($log, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []);
+            unlink($log);
+        }
+        $asked = array_filter($frames, fn (array $frame): bool => ($frame['stdin']['request']['subtype'] ?? null) === 'get_settings');
+        $prompts = array_filter($frames, fn (array $frame): bool => ($frame['stdin']['type'] ?? null) === 'user');
+        $this->assertNotEmpty($asked, 'the stand-in was not asked for its settings');
+        $this->assertCount($sent ? 1 : 0, $prompts);
+        $this->assertSame([$sent ? 'end_turn' : 'refusal'], $ends);
+        $this->assertCount($sent ? 0 : 1, $problems);
+        $this->assertSame(! $sent, $exited);
+        $this->assertTrue($verdict->verified);
+        $this->assertTrue($verdict->empty);
+    }
+
+    public static function settingsAnswers(): array
+    {
+        return ['the settings it was started with' => [[], true], 'the same without the hook' => [['--without-approval-hook'], false]];
     }
 
     public function test_a_duplicate_delivery_cannot_start_an_already_claimed_turn(): void

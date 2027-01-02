@@ -65,6 +65,37 @@ $pause = function (float $seconds) use ($until, $loop): void {
         return $over;
     });
 };
+// Every process below this one, by number and start time, as Windows lists them: nothing the package says is used.
+$below = function (): array {
+    $list = [];
+    $query = proc_open(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "{0} {1} {2} {3}" -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.Ticks, $_.Name }'],
+        [0 => ['file', 'NUL', 'r'], 1 => ['pipe', 'w'], 2 => ['file', 'NUL', 'w']], $pipes, options: ['bypass_shell' => true]);
+    $own = proc_get_status($query)['pid'];
+    foreach (explode("\n", trim((string) stream_get_contents($pipes[1]))) as $line) {
+        [$id, $parent, $ticks, $name] = explode(' ', trim($line), 4);
+        $list[$id] = [$parent, "{$id} {$ticks}", strtolower($name)];
+    }
+    proc_close($query);
+    if (! isset($list[getmypid()])) {
+        throw new RuntimeException('the list of processes does not hold this one');
+    }
+    $found = [];
+    $all = [];
+    foreach ($list as $id => [$parent, $key, $name]) {
+        $all[$key] = $name;
+        for ($at = (string) $id, $steps = 0; isset($list[$at]) && $steps < 50; $at = $list[$at][0], $steps++) {
+            if ($id !== $own && $at !== (string) $id && $at === (string) getmypid()) {
+                $found[$key] = $name;
+            }
+            if ($at === (string) $own) {
+                break;
+            }
+        }
+    }
+
+    return [$found, $all];
+};
+$tree = null;
 $late = function () use (&$open, $pause): void {
     $open->resolve(PermissionOutcome::selected('allow_once'));
     $open = null;
@@ -84,7 +115,10 @@ try {
         }
         $pause(0.3);
         if ($case['whileOpen'] === 'stop') {
+            [$before] = $below();
             $stop = $driver->stop(0)->await();
+            [, $all] = $below();
+            $tree = ['before' => array_values($before), 'left' => array_values(array_intersect_key($before, $all))];
             $late();
             break;
         }
@@ -99,6 +133,6 @@ try {
 } finally {
     $id = $driver->cliSessionId();
     $stop ??= $driver->stop(0)->await();
-    echo 'RESULT '.json_encode(['version' => Version::VERSION, 'asked' => $asked, 'ends' => $ends, 'problems' => $problems, 'id' => $id,
+    echo 'RESULT '.json_encode(['version' => Version::VERSION, 'asked' => $asked, 'ends' => $ends, 'problems' => $problems, 'id' => $id, 'tree' => $tree,
         'stop' => array_intersect_key($stop->toArray(), ['verified' => 1, 'empty' => 1, 'survivors' => 1])], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
 }
