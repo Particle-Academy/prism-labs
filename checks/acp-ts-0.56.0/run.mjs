@@ -40,6 +40,7 @@ const E = ['E1', 'E2', 'E3', 'E4', 'E5 cancelled', 'E5 completes', 'E5 cut', 'E5
 const F = ['F1 new', 'F1 old', 'F2 new', 'F2 old', 'F3 new', 'F3 old', 'F4 new', 'F4 old'];
 const G = ['G1', 'G2', 'G3', 'G4'];
 const H = ['H1 no', 'H1 yes', 'H2 no', 'H2 yes', 'H3', 'H4 other', 'H4 own'];
+const S = ['S0 first', 'S1 other', 'S2 changed'];
 const D = ['D1 after', 'D1 before', 'D2 after', 'D2 before', 'D2 refused'];
 
 /**
@@ -221,9 +222,15 @@ const groups = {
             row(`${what}: rows that did not come about`, String(['NOT BROUGHT ABOUT:', 'the turn did not go to its end', 'left processes behind'].filter((one) => r.text.includes(one)).length), '0');
         }
     },
+    s() {
+        const r = script('s-new', [join(here, 's-rows.test.mjs')], { loaded: true });
+        console.log(r.text);
+        row(`S 0.56.0: red (${r.seconds} s)`, short(r.red), '');
+        row('S 0.56.0: green', short(r.green), S.join('; '));
+    },
     last() {
         const dir = slash(join(run, 'new')), logs = readdirSync(out).filter((name) => name.startsWith('loaded-') && !/-A[34][.]log$/.test(name)).sort();
-        row('module lists', logs.join(' '), ['A1', 'A2', 'A5', 'A6', 'b3', 'b5-new-1', 'b5-new-2', 'c-new', 'd-new', 'e-new', 'end200', 'f-new', 'g-new', 'h-new', 'pilot'].map((name) => `loaded-${name}.log`).join(' '));
+        row('module lists', logs.join(' '), ['A1', 'A2', 'A5', 'A6', 'b3', 'b5-new-1', 'b5-new-2', 'c-new', 'd-new', 'e-new', 'end200', 'f-new', 'g-new', 'h-new', 'pilot', 's-new'].map((name) => `loaded-${name}.log`).join(' '));
         for (const log of logs) {
             const own = readFileSync(join(out, log), 'utf8').trim().split('\n').map((line) => [line.slice(0, 64), line.slice(65).trim()]).filter(([, path]) => path.toLowerCase().startsWith(`${dir.toLowerCase()}/`));
             const other = own.filter(([sum, path]) => sha(join(run, 'tarcheck', path.slice(dir.length + 1))) !== sum);

@@ -13,7 +13,7 @@ permissions:
 
 env:
   # The candidate. The only line that changes when it gets another commit.
-  CANDIDATE: 88a294da2f1d9e8524a2d81594008902035cc3ff
+  CANDIDATE: 47acc7e96a7f35f7bf81ee09e71595c4ef97e0dd
 
 jobs:
   pack:
@@ -290,7 +290,10 @@ jobs:
       - name: 12 H1 to H4, every tool except a named one, on 0.56.0 and with the two planted faults
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node checks/acp-ts-0.56.0/run.mjs h
-      - name: 13 last, every loaded module equals the packed file
+      - name: 13 S0 to S2, a setting changed during a session
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node checks/acp-ts-0.56.0/run.mjs s
+      - name: 14 last, every loaded module equals the packed file
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node checks/acp-ts-0.56.0/run.mjs last
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
