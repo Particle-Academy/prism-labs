@@ -143,6 +143,7 @@ final class AcpTurnTest extends TestCase
             $loop->run(function () use (&$ends, &$exited, $sent, $deadline): bool {
                 return ($ends !== [] && ($sent || $exited)) || microtime(true) > $deadline;
             });
+            $endedByItself = $exited; // Before the stop below, which ends every session.
         } finally {
             $verdict = $driver->stop(0)->await();
             $frames = array_map(fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($log, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []);
@@ -154,7 +155,7 @@ final class AcpTurnTest extends TestCase
         $this->assertCount($sent ? 1 : 0, $prompts);
         $this->assertSame([$sent ? 'end_turn' : 'refusal'], $ends);
         $this->assertCount($sent ? 0 : 1, $problems);
-        $this->assertSame(! $sent, $exited);
+        $this->assertSame(! $sent, $endedByItself);
         $this->assertTrue($verdict->verified);
         $this->assertTrue($verdict->empty);
     }

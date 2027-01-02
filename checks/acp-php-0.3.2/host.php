@@ -103,6 +103,8 @@ $late = function () use (&$open, $pause): void {
 };
 $stop = null;
 try {
+    // What this process has below it before the session starts, its own console for example, is not of the session.
+    $own = $case['whileOpen'] === 'stop' ? $below()[0] : [];
     $driver->start();
     foreach ($case['prompts'] as ['text' => $text, 'answer' => $answer]) {
         $before = count($ends);
@@ -115,10 +117,15 @@ try {
         }
         $pause(0.3);
         if ($case['whileOpen'] === 'stop') {
-            [$before] = $below();
+            $at = [microtime(true)];
+            $before = array_diff_key($below()[0], $own);
+            $at[] = microtime(true);
             $stop = $driver->stop(0)->await();
+            $at[] = microtime(true);
             [, $all] = $below();
-            $tree = ['before' => array_values($before), 'left' => array_values(array_intersect_key($before, $all))];
+            $at[] = microtime(true);
+            $tree = ['own' => array_values($own), 'before' => array_values($before), 'left' => array_values(array_intersect_key($before, $all)),
+                'seconds' => ['list' => round($at[1] - $at[0], 1), 'stop' => round($at[2] - $at[1], 1), 'list again' => round($at[3] - $at[2], 1)]];
             $late();
             break;
         }
