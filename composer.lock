@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a9e75a2adbd491017344ce3e97baced5",
+    "content-hash": "d83f97fa0c93d68b8f6a8f16288477f3",
     "packages": [
         {
             "name": "brick/math",
@@ -3635,16 +3635,16 @@
         },
         {
             "name": "particle-academy/prism-acp",
-            "version": "v0.3.1",
+            "version": "v0.3.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Particle-Academy/prism-acp.git",
-                "reference": "65b1b6f94b77a864706faa7f5b2c8f139a4205fb"
+                "reference": "8f4c4f1bb468d5f76c76ee6a21d325ea71c808d4"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Particle-Academy/prism-acp/zipball/65b1b6f94b77a864706faa7f5b2c8f139a4205fb",
-                "reference": "65b1b6f94b77a864706faa7f5b2c8f139a4205fb",
+                "url": "https://api.github.com/repos/Particle-Academy/prism-acp/zipball/8f4c4f1bb468d5f76c76ee6a21d325ea71c808d4",
+                "reference": "8f4c4f1bb468d5f76c76ee6a21d325ea71c808d4",
                 "shasum": ""
             },
             "require": {
