@@ -55,9 +55,15 @@ $until = function (string $what, Closure $done) use ($loop, &$problems): void {
         throw new RuntimeException("waited 60 s for {$what}; problems: ".implode('; ', $problems));
     }
 };
-$pause = function (float $seconds) use ($until): void {
-    $from = microtime(true);
-    $until('a pause', fn (): bool => microtime(true) - $from >= $seconds);
+// A timer of its own: without one the loop waits for the next other event, or ends when nothing else is left.
+$pause = function (float $seconds) use ($until, $loop): void {
+    $over = false;
+    $loop->delay($seconds, function () use (&$over): void {
+        $over = true;
+    });
+    $until('a pause', function () use (&$over): bool {
+        return $over;
+    });
 };
 $late = function () use (&$open, $pause): void {
     $open->resolve(PermissionOutcome::selected('allow_once'));

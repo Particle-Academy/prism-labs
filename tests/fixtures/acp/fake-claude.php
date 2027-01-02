@@ -68,6 +68,11 @@ while (($line = fgets(STDIN)) !== false) {
                 ['value' => 'haiku', 'displayName' => 'Haiku', 'description' => ' fast '],
                 ['value' => '--dangerously-skip-permissions', 'displayName' => 'not a model'],
             ]]]]);
+        } elseif ($subtype === 'get_settings') {
+            // The settings in force: this stand-in has only those of its --settings file.
+            $emit(['type' => 'control_response', 'response' => ['subtype' => 'success', 'request_id' => $frame['request_id'], 'response' => [
+                'effective' => json_decode((string) file_get_contents((string) $option('--settings')), true), 'sources' => [],
+            ]]]);
         } elseif ($subtype === 'set_model') {
             $ok = ($request['model'] ?? '') !== 'refuse-me';
             $emit(['type' => 'control_response', 'response' => ['subtype' => $ok ? 'success' : 'error', 'request_id' => $frame['request_id'], 'error' => $ok ? null : 'no such model']]);
